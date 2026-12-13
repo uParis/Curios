@@ -194,6 +194,7 @@ public class CuriosCommonEvents {
   public void onDatapackSync(OnDatapackSyncEvent evt) {
 
     if (evt.getPlayer() == null) {
+      CuriosSlotResources.SERVER.populateData();
       PlayerList playerList = evt.getPlayerList();
 
       for (ServerPlayer player : playerList.getPlayers()) {
@@ -298,7 +299,8 @@ public class CuriosCommonEvents {
             new CurioDropsEvent(livingEntity, handler, evt.getSource(), curioDrops, 0,
                 evt.isRecentlyHit()));
 
-        if (!dropsEvent.isCanceled()) {
+        //noinspection ConstantValue
+        if (!dropsEvent.isCanceled() && drops != null) {
           drops.addAll(curioDrops);
         }
       });
