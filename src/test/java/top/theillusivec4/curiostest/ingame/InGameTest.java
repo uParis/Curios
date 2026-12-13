@@ -66,12 +66,14 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -112,6 +114,7 @@ import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.CuriosCapability;
+import top.theillusivec4.curios.api.CuriosSlotTypes;
 import top.theillusivec4.curios.api.SlotResult;
 import top.theillusivec4.curios.api.event.CurioCanEquipEvent;
 import top.theillusivec4.curios.api.event.CurioChangeEvent;
@@ -253,6 +256,22 @@ public class InGameTest implements ClientModInitializer {
       Map<String, ICurioStacksHandler> curios = curios(sp);
       return curios.containsKey("ring") && curios.containsKey("slot_from_entities")
              && !curios.containsKey("never_slot") ? null : "slots " + curios.keySet();
+    });
+
+    // Slot types without an icon use the generic icon, a sprite of the GUI atlas
+    check("slots without an icon use curios:slot/empty_curio_slot, found in the GUI atlas", () -> {
+      TextureAtlas gui = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.GUI);
+      Identifier expected = Identifier.parse("curios:slot/empty_curio_slot");
+      boolean ok = gui.getSprite(Identifier.parse("curios:textures/gui/generic_icon.png"))
+                   == gui.missingSprite();
+
+      for (String id : List.of("inline_from_entities", "slot_from_entities", "head")) {
+        Identifier icon = CuriosSlotTypes.getSlotType(id, true).getIcon();
+        boolean found = gui.getSprite(icon) != gui.missingSprite();
+        log("DETAIL " + id + " icon " + icon + (found ? " found" : " missing"));
+        ok &= found && (id.equals("head") || icon.equals(expected));
+      }
+      return ok;
     });
 
     // Curios screen: key, GUI scales, inventory button
