@@ -18,8 +18,7 @@
     "main": ["top.theillusivec4.curios.CuriosCommonMod"],
     "client": ["top.theillusivec4.curios.client.CuriosClientMod"],
     "server": ["top.theillusivec4.curios.CuriosCommonMod"],
-    "jei_mod_plugin": ["top.theillusivec4.curios.common.integration.jei.CuriosJeiPlugin"],
-    "rei_client": ["top.theillusivec4.curios.common.integration.rei.CuriosReiPlugin"]
+    "jei_mod_plugin": ["top.theillusivec4.curios.common.integration.jei.CuriosJeiPlugin"]
   },
   "mixins": [
     "curios.mixins.json",

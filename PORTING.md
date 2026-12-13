@@ -54,7 +54,7 @@ Night Config (TOML) is bundled in the jar (jar-in-jar).
 | Entity selector option registration         | Vanilla `EntitySelectorOptions.register` (made accessible), so the option keeps its name `curios` |
 | `JarJar`, `neoforge.mods.toml`, ServiceLoader | `fabric.mod.json` (entrypoints, mixins), ServiceLoader files kept |
 | Data generation run                         | Fabric data generation (`runTestDatagen`) |
-| JEI and REI plugins                         | Same plugins on the Fabric APIs of JEI and REI (`jei_mod_plugin`, `rei_client` entrypoints) |
+| JEI plugin                                  | Same plugin, `jei_mod_plugin` entrypoint. The REI plugin is commented out in the original 26.2 sources, so it stays inactive here too |
 
 ## API notes for dependent mods
 
