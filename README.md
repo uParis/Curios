@@ -1,4 +1,17 @@
-# Curios API
+# Curios API, Fabric port for Minecraft 26.2
+
+> **Unofficial community port.** This repository is a native Fabric port of
+> [Curios API](https://github.com/TheIllusiveC4/Curios) by C4 (TheIllusiveC4) and its contributors.
+> It is not affiliated with or endorsed by the original author. Please report problems of this port
+> here, not on the original issue tracker.
+
+The port starts from the official Curios repository (branch `26.2`, version 16.0.0+26.2) and keeps
+its full Git history. It runs natively on Fabric Loader and Fabric API: no Trinkets, no Accessories,
+no NeoForge compatibility layer. The mod id (`curios`), the Java packages, the public API, the slot
+system, the data pack formats, the configuration keys, the GUI and the textures are those of the
+original, so resource packs and data packs made for Curios keep working.
+
+What changed for Fabric, and every known limitation, is listed in [PORTING.md](PORTING.md).
 
 ## Overview
 
@@ -13,25 +26,86 @@ Curios is a flexible and expandable accessory/equipment API for users and develo
 * **Complete integration with other inventory mechanics.** Mending and Curses will work with all applicable items equipped in the curio slots. There are also various minor features for developers that make it simpler to integrate their current items or mechanics into the curio system.
 * **Accessible from a single GUI.** Curios comes with its own GUI accessible from the inventory that shows all of the available slots to a player. This allows players to see all of the extended equipment slots in a central location without needing to access different inventory GUIs. However, developers can still provide their own GUIs for their mod-specific slots if they want. The default keybinding for the GUI is 'g'.
 
+## Installation
+
+Requirements:
+
+| Component    | Version                  |
+|--------------|--------------------------|
+| Minecraft    | 26.2                     |
+| Fabric Loader| 0.20.1 or newer          |
+| Fabric API   | 0.161.1+26.2 or newer    |
+| Java         | 25                       |
+
+Put `curios-<version>.jar` and Fabric API in the `mods` folder of the client and of the server.
+Curios is required on both sides. Night Config, used for the configuration files, is bundled in
+the jar.
+
+Configuration files:
+
+* `config/curios-common.toml` and `config/curios-client.toml`
+* `<world>/serverconfig/curios-server.toml`, created from `defaultconfigs/curios-server.toml` when
+  that file exists. The server sends its values to joining players.
+
 ## Documentation
 
-* [1.20.x Curios Documentation](https://docs.illusivesoulworks.com/category/curios)
+* [Curios documentation](https://docs.illusivesoulworks.com/category/curios) (original, written for
+  NeoForge; the Fabric differences are in [PORTING.md](PORTING.md))
 
-## Adding to Your Project:
+## For developers
 
-Add the following to your build.gradle file:
+The API keeps the packages and types of the original. On Fabric:
+
+* capabilities are Fabric API lookups: `CuriosCapability.ITEM` is an `ItemApiLookup`,
+  `CuriosCapability.INVENTORY` and `CuriosCapability.ITEM_HANDLER` are `EntityApiLookup`s
+  (query them with `find(object, null)`, or keep using the `CuriosApi` helpers);
+* events are Fabric `Event`s: each Curios event class has a static `EVENT` field
+  (`CurioChangeEvent.EVENT.register(event -> ...)`), with the priority phases of `CuriosEvents`;
+* item storage uses the Fabric Transfer API (`SlottedStorage<ItemVariant>`);
+* data pack conditions use `fabric:load_conditions`.
+
+### Building from source
+
 ```
-repositories {
-    maven {
-        name = "Curios"
-        url = uri("https://maven.theillusivec4.top/")
-    }
-}
+git clone https://github.com/uParis/Curios.git
+cd Curios
+./gradlew build
+```
 
+Outputs in `build/libs`: the mod jar, `-sources.jar` and `-api.jar` (API classes and sources).
+Java 25 is required.
+
+Development runs: `runClient` and `runServer` start the mod alone; `runTestClient` and
+`runTestServer` add the test mod of `src/test` (example items and renderers, never part of the
+release jar). Run `./gradlew runTestDatagen` once before them: it writes the test mod data
+(slots, entities, tags) to `src/generated/test/resources`.
+
+### Depending on this port
+
+No Maven repository is published yet. Until then, build the jars and depend on them locally, for
+example with `./gradlew publishToMavenLocal` or a file dependency (Minecraft 26.2 is not
+obfuscated, so no remapping is involved):
+
+```
 dependencies {
-    runtimeOnly "top.theillusivec4.curios:curios-neoforge:${version}"
-    compileOnly "top.theillusivec4.curios:curios-neoforge:${version}:api"
+    compileOnly files("libs/curios-16.0.0+26.2-fabric.1-api.jar")
+    runtimeOnly files("libs/curios-16.0.0+26.2-fabric.1.jar")
 }
 ```
 
-Replace ${version} with the version of Curios that you want to use.
+### In-game tests
+
+`tools/ingame-test/run_ingame_test.py` runs scripted checks in a real client (singleplayer) and
+against a real dedicated server, with the release jar, Fabric API and the test mod (which carries
+the checks). See the header of the script for its requirements.
+
+## Credits and license
+
+* Curios API: C4 (TheIllusiveC4) and the
+  [Curios contributors](https://github.com/TheIllusiveC4/Curios/graphs/contributors).
+* Fabric port: uParis.
+
+Curios is licensed under the GNU Lesser General Public License, version 3 or later
+([COPYING.LESSER](COPYING.LESSER), [COPYING](COPYING)). The port is distributed under the same
+license; the changes it makes to the original are described in [PORTING.md](PORTING.md) and in the
+Git history.

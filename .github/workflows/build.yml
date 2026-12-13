@@ -1,5 +1,9 @@
-name: Release
-on: [workflow_dispatch]
+name: Build
+on:
+  push:
+    branches: ['26.2']
+  pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -16,12 +20,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
       - name: Build with Gradle
         run: ./gradlew build
-      - name: Publish
-        run: ./gradlew publishMod
-        env:
-          CURSEFORGE_KEY: ${{ secrets.CURSEFORGE_KEY }}
-          MODRINTH_KEY: ${{ secrets.MODRINTH_KEY }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          MAVEN_URL: ${{ secrets.MAVEN_URL }}
-          MAVEN_USER: ${{ secrets.MAVEN_USER }}
-          MAVEN_PASSWORD: ${{ secrets.MAVEN_PASSWORD }}
+      - name: Upload jars
+        uses: actions/upload-artifact@v4
+        with:
+          name: curios-fabric
+          path: build/libs/*.jar
