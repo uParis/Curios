@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -22,6 +23,7 @@ package top.theillusivec4.curios.client.screen.button;
 
 import com.mojang.datafixers.util.Pair;
 import javax.annotation.Nonnull;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.ImageButton;
@@ -31,7 +33,6 @@ import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import top.theillusivec4.curios.api.CuriosResources;
 import top.theillusivec4.curios.client.screen.CuriosScreen;
 import top.theillusivec4.curios.common.network.client.CPacketOpenCurios;
@@ -67,7 +68,7 @@ public class CuriosButton extends ImageButton {
                 inventoryScreen.xMouse = curiosScreen.oldMouseX;
                 inventoryScreen.yMouse = curiosScreen.oldMouseY;
                 mc.player.inventoryMenu.setCarried(stack);
-                ClientPacketDistributor.sendToServer(new CPacketOpenVanilla(stack));
+                ClientPlayNetworking.send(new CPacketOpenVanilla(stack));
               } else {
 
                 if (parentGui instanceof InventoryScreen inventory) {
@@ -77,7 +78,7 @@ public class CuriosButton extends ImageButton {
                     recipeBookGui.toggleVisibility();
                   }
                 }
-                ClientPacketDistributor.sendToServer(new CPacketOpenCurios(stack));
+                ClientPlayNetworking.send(new CPacketOpenCurios(stack));
               }
             }
           });
@@ -89,9 +90,9 @@ public class CuriosButton extends ImageButton {
                            float partialTicks) {
     Pair<Integer, Integer> offsets =
         CuriosScreen.getButtonOffset(parentGui instanceof CreativeModeInventoryScreen);
-    this.setX(parentGui.getLeftPos() + offsets.getFirst() + 2);
+    this.setX(parentGui.leftPos + offsets.getFirst() + 2);
     int yOffset = parentGui instanceof CreativeModeInventoryScreen ? 70 : 85;
-    this.setY(parentGui.getTopPos() + offsets.getSecond() + yOffset);
+    this.setY(parentGui.topPos + offsets.getSecond() + yOffset);
 
     if (parentGui instanceof CreativeModeInventoryScreen gui) {
       boolean isInventoryTab = gui.isInventoryOpen();

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -23,6 +24,7 @@ package top.theillusivec4.curios.client.screen.button;
 import java.util.ArrayList;
 import java.util.List;
 import javax.annotation.Nonnull;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -32,7 +34,6 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import top.theillusivec4.curios.CuriosConstants;
 import top.theillusivec4.curios.client.screen.CuriosScreen;
 import top.theillusivec4.curios.common.network.client.CPacketPage;
@@ -48,7 +49,7 @@ public class PageButton extends Button implements ICuriosWidget {
   public PageButton(CuriosScreen parentGui, int xIn, int yIn, int widthIn, int heightIn,
                     Type type) {
     super(xIn, yIn, widthIn, heightIn, CommonComponents.EMPTY,
-          (button) -> ClientPacketDistributor.sendToServer(
+          (button) -> ClientPlayNetworking.send(
               new CPacketPage(parentGui.getMenu().containerId, type == Type.NEXT)),
           DEFAULT_NARRATION);
     this.parentGui = parentGui;
@@ -62,10 +63,10 @@ public class PageButton extends Button implements ICuriosWidget {
     int yText = 25;
 
     if (type == Type.NEXT) {
-      this.setX(this.parentGui.getGuiLeft() - 17);
+      this.setX(this.parentGui.leftPos - 17);
       this.active = this.parentGui.getMenu().currentPage + 1 < this.parentGui.getMenu().totalPages;
     } else {
-      this.setX(this.parentGui.getGuiLeft() - 28);
+      this.setX(this.parentGui.leftPos - 28);
       this.active = this.parentGui.getMenu().currentPage > 0;
     }
 

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -34,7 +35,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.neoforged.neoforge.common.extensions.IHolderExtension;
+
 import top.theillusivec4.curios.api.common.slot.SlotTypePredicate;
 import top.theillusivec4.curios.api.type.ISlotType;
 
@@ -262,7 +263,7 @@ public record CurioAttributeModifiers(List<Entry> modifiers, boolean showInToolt
     @Deprecated(forRemoval = true)
     public Entry(Identifier attribute, AttributeModifier modifier, String slot) {
       this.attributeHolder = BuiltInRegistries.ATTRIBUTE.get(attribute)
-          .map(IHolderExtension::getDelegate).orElse(Attributes.ARMOR);
+          .<Holder<Attribute>>map(holder -> holder).orElse(Attributes.ARMOR);
       this.modifier = modifier;
       this.slotType = SlotTypePredicate.builder().withId(slot).build();
     }

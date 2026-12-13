@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -20,6 +21,7 @@
 
 package top.theillusivec4.curios.common.network.server;
 
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,8 +29,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
+import top.theillusivec4.curios.common.network.CuriosPacketDistributor;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotAttribute;
 import top.theillusivec4.curios.api.SlotContext;
@@ -53,8 +54,8 @@ public class CuriosServerPayloadHandler {
     return INSTANCE;
   }
 
-  public void handlerToggleRender(final CPacketToggleRender data, final IPayloadContext ctx) {
-    ctx.enqueueWork(() -> {
+  public void handlerToggleRender(final CPacketToggleRender data, final ServerPlayNetworking.Context ctx) {
+    ctx.server().execute(() -> {
       Player player = ctx.player();
       CuriosApi.getCuriosInventory(player)
           .flatMap(handler -> handler.getStacksHandler(data.identifier()))
@@ -64,7 +65,7 @@ public class CuriosServerPayloadHandler {
             if (renderStatuses.size() > data.index()) {
               boolean value = !renderStatuses.get(data.index());
               renderStatuses.set(data.index(), value);
-              PacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
+              CuriosPacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
                                                                    new SPacketSyncRender(
                                                                        player.getId(),
                                                                        data.identifier(),
@@ -75,8 +76,8 @@ public class CuriosServerPayloadHandler {
   }
 
   public void handlePage(final CPacketPage data,
-                         final IPayloadContext ctx) {
-    ctx.enqueueWork(() -> {
+                         final ServerPlayNetworking.Context ctx) {
+    ctx.server().execute(() -> {
       Player player = ctx.player();
       AbstractContainerMenu container = player.containerMenu;
 
@@ -92,8 +93,8 @@ public class CuriosServerPayloadHandler {
   }
 
   public void handlerToggleCosmetics(final CPacketToggleCosmetics data,
-                                     final IPayloadContext ctx) {
-    ctx.enqueueWork(() -> {
+                                     final ServerPlayNetworking.Context ctx) {
+    ctx.server().execute(() -> {
       Player player = ctx.player();
       AbstractContainerMenu container = player.containerMenu;
 
@@ -103,8 +104,8 @@ public class CuriosServerPayloadHandler {
     });
   }
 
-  public void handleOpenVanilla(final CPacketOpenVanilla data, final IPayloadContext ctx) {
-    ctx.enqueueWork(() -> {
+  public void handleOpenVanilla(final CPacketOpenVanilla data, final ServerPlayNetworking.Context ctx) {
+    ctx.server().execute(() -> {
       Player player = ctx.player();
 
       if (player instanceof ServerPlayer serverPlayer) {
@@ -119,14 +120,14 @@ public class CuriosServerPayloadHandler {
 
         if (!stack.isEmpty()) {
           player.inventoryMenu.setCarried(stack);
-          PacketDistributor.sendToPlayer(serverPlayer, new SPacketGrabbedItem(stack));
+          CuriosPacketDistributor.sendToPlayer(serverPlayer, new SPacketGrabbedItem(stack));
         }
       }
     });
   }
 
-  public void handleOpenCurios(final CPacketOpenCurios data, final IPayloadContext ctx) {
-    ctx.enqueueWork(() -> {
+  public void handleOpenCurios(final CPacketOpenCurios data, final ServerPlayNetworking.Context ctx) {
+    ctx.server().execute(() -> {
       Player player = ctx.player();
 
       if (player instanceof ServerPlayer serverPlayer) {
@@ -137,14 +138,14 @@ public class CuriosServerPayloadHandler {
 
         if (!stack.isEmpty()) {
           player.containerMenu.setCarried(stack);
-          PacketDistributor.sendToPlayer(serverPlayer, new SPacketGrabbedItem(stack));
+          CuriosPacketDistributor.sendToPlayer(serverPlayer, new SPacketGrabbedItem(stack));
         }
       }
     });
   }
 
-  public void handleDestroyPacket(final CPacketDestroy data, final IPayloadContext ctx) {
-    ctx.enqueueWork(() -> {
+  public void handleDestroyPacket(final CPacketDestroy data, final ServerPlayNetworking.Context ctx) {
+    ctx.server().execute(() -> {
       Player player = ctx.player();
       CuriosApi.getCuriosInventory(player)
           .ifPresent(handler -> handler.getCurios().values().forEach(stacksHandler -> {
@@ -177,14 +178,14 @@ public class CuriosServerPayloadHandler {
               CuriosApi.getCurio(stack)
                   .ifPresent(curio -> curio.onUnequip(slotContext, stack));
               stackHandler.setStackInSlot(i, ItemStack.EMPTY);
-              PacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
+              CuriosPacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
                                                                    new SPacketSyncStack(
                                                                        player.getId(), id, i,
                                                                        ItemStack.EMPTY,
                                                                        SPacketSyncStack.HandlerType.EQUIPMENT.ordinal(),
                                                                        new CompoundTag()));
               cosmeticStackHandler.setStackInSlot(i, ItemStack.EMPTY);
-              PacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
+              CuriosPacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
                                                                    new SPacketSyncStack(
                                                                        player.getId(), id, i,
                                                                        ItemStack.EMPTY,

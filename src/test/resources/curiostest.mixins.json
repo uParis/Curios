@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "top.theillusivec4.curiostest.ingame.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "HiddenWindow",
+    "KeyboardInvoker"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "minVersion": "0.8"
+}

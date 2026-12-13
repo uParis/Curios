@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -31,8 +32,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.neoforged.neoforge.client.ClientTooltipFlag;
-import net.neoforged.neoforge.items.SlotItemHandler;
+import net.minecraft.resources.Identifier;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.extensions.ICurioSlotExtension;
@@ -72,7 +72,7 @@ public class CurioSlot extends SlotItemHandler implements ICurioSlot {
     ISlotType slotType = ISlotType.get(identifier);
 
     if (slotType != null) {
-      this.setBackground(slotType.getIcon());
+      this.background = slotType.getIcon();
     }
     this.extension = ICurioSlotExtension.from(identifier);
     this.isCosmetic = isCosmetic;
@@ -81,6 +81,14 @@ public class CurioSlot extends SlotItemHandler implements ICurioSlot {
   @Deprecated(forRemoval = true)
   public String getIdentifier() {
     return this.identifier;
+  }
+
+  // Fabric port: the slot icon, set through the NeoForge Slot#setBackground in the original.
+  private Identifier background;
+
+  @Override
+  public Identifier getNoItemIcon() {
+    return this.background != null ? this.background : super.getNoItemIcon();
   }
 
   public boolean canToggleRender() {
@@ -118,7 +126,7 @@ public class CurioSlot extends SlotItemHandler implements ICurioSlot {
     List<Component> tooltip = new ArrayList<>();
     List<Component> oldTooltipCall = this.extension.getSlotTooltip(
         this.getSlotContext(),
-        ClientTooltipFlag.of(Minecraft.getInstance().options.advancedItemTooltips
+        (Minecraft.getInstance().options.advancedItemTooltips
             ? TooltipFlag.Default.ADVANCED : TooltipFlag.Default.NORMAL));
 
     if (!oldTooltipCall.isEmpty()) {
@@ -139,7 +147,7 @@ public class CurioSlot extends SlotItemHandler implements ICurioSlot {
     tooltip = this.extension.getSlotTooltip(
         this.getSlotContext(),
         tooltip,
-        ClientTooltipFlag.of(Minecraft.getInstance().options.advancedItemTooltips
+        (Minecraft.getInstance().options.advancedItemTooltips
             ? TooltipFlag.Default.ADVANCED : TooltipFlag.Default.NORMAL));
     return tooltip;
   }

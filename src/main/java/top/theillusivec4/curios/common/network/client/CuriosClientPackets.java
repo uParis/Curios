@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -33,9 +34,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.common.NeoForge;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.api.event.CuriosEvents;
 import top.theillusivec4.curios.api.event.SlotModifiersUpdatedEvent;
 import top.theillusivec4.curios.api.type.ICuriosMenu;
 import top.theillusivec4.curios.api.type.capability.ICurio;
@@ -50,6 +51,7 @@ import top.theillusivec4.curios.common.network.server.SPacketGrabbedItem;
 import top.theillusivec4.curios.common.network.server.SPacketPage;
 import top.theillusivec4.curios.common.network.server.SPacketQuickMove;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncActiveState;
+import top.theillusivec4.curios.common.network.server.sync.SPacketSyncConfig;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncCurios;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncData;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncModifiers;
@@ -155,7 +157,7 @@ public class CuriosClientPackets {
               }
 
               if (!data.updates.isEmpty()) {
-                NeoForge.EVENT_BUS.post(
+                CuriosEvents.post(SlotModifiersUpdatedEvent.EVENT,
                     new SlotModifiersUpdatedEvent(livingEntity, data.updates.keySet()));
               }
 
@@ -189,7 +191,7 @@ public class CuriosClientPackets {
         CuriosApi.getCuriosInventory(livingEntity)
             .ifPresent(handler -> {
               Map<String, ICurioStacksHandler> stacks = new LinkedHashMap<>();
-              CurioInventory inventory = livingEntity.getData(CuriosRegistry.INVENTORY.get());
+              CurioInventory inventory = CurioInventory.get(livingEntity);
 
               for (Map.Entry<String, CompoundTag> entry : data.map.entrySet()) {
                 ICurioStacksHandler stacksHandler =
@@ -270,5 +272,10 @@ public class CuriosClientPackets {
                 });
       }
     }
+  }
+
+  // Fabric port: the server config values, synced by NeoForge for SERVER configs.
+  public static void handle(SPacketSyncConfig data) {
+    data.apply();
   }
 }

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -47,14 +48,15 @@ import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.network.PacketDistributor;
+
+import top.theillusivec4.curios.common.network.CuriosPacketDistributor;
 import top.theillusivec4.curios.CuriosConstants;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotAttribute;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.common.DropRule;
 import top.theillusivec4.curios.api.event.CurioChangeEvent;
+import top.theillusivec4.curios.api.event.CuriosEvents;
 import top.theillusivec4.curios.api.event.SlotModifiersUpdatedEvent;
 import top.theillusivec4.curios.api.type.ICuriosMenu;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
@@ -183,7 +185,7 @@ public class CurioStacksHandler implements ICurioStacksHandler {
   private void deactivateSlot(int index) {
     this.previousActiveStates.set(index, false);
     LivingEntity livingEntity = this.curioInventory.getOwner();
-    PacketDistributor.sendToPlayersTrackingEntityAndSelf(livingEntity, new SPacketSyncActiveState(
+    CuriosPacketDistributor.sendToPlayersTrackingEntityAndSelf(livingEntity, new SPacketSyncActiveState(
         livingEntity.getId(), identifier, index, false));
     NonNullList<Boolean> renderStates = this.getRenders();
     SlotContext slotContext =
@@ -195,7 +197,7 @@ public class CurioStacksHandler implements ICurioStacksHandler {
             renderStates.size() > index && renderStates.get(index));
     IDynamicStackHandler stacks = this.getStacks();
     ItemStack stack = stacks.getStackInSlot(index);
-    NeoForge.EVENT_BUS.post(
+    CurioChangeEvent.post(
         new CurioChangeEvent.Item(livingEntity, slotContext, stack, ItemStack.EMPTY));
     AttributeMap attributeMap = livingEntity.getAttributes();
 
@@ -222,7 +224,7 @@ public class CurioStacksHandler implements ICurioStacksHandler {
   private void activateSlot(int index) {
     this.previousActiveStates.set(index, true);
     LivingEntity livingEntity = this.curioInventory.getOwner();
-    PacketDistributor.sendToPlayersTrackingEntityAndSelf(
+    CuriosPacketDistributor.sendToPlayersTrackingEntityAndSelf(
         livingEntity,
         new SPacketSyncActiveState(livingEntity.getId(), identifier, index, true));
     NonNullList<Boolean> renderStates = this.getRenders();
@@ -235,7 +237,7 @@ public class CurioStacksHandler implements ICurioStacksHandler {
             renderStates.size() > index && renderStates.get(index));
     IDynamicStackHandler stacks = this.getStacks();
     ItemStack stack = stacks.getStackInSlot(index);
-    NeoForge.EVENT_BUS.post(
+    CurioChangeEvent.post(
         new CurioChangeEvent.Item(livingEntity, slotContext, ItemStack.EMPTY, stack));
     AttributeMap attributeMap = livingEntity.getAttributes();
 
@@ -492,7 +494,7 @@ public class CurioStacksHandler implements ICurioStacksHandler {
 
       if (sizeUpdated) {
         LivingEntity livingEntity = this.curioInventory.getOwner();
-        NeoForge.EVENT_BUS.post(
+        CuriosEvents.post(SlotModifiersUpdatedEvent.EVENT,
             new SlotModifiersUpdatedEvent(livingEntity, Set.of(this.identifier)));
 
         if (livingEntity instanceof Player player
@@ -611,8 +613,8 @@ public class CurioStacksHandler implements ICurioStacksHandler {
     output.putString("Identifier", this.getIdentifier());
     output.putInt("BaseSize", this.getBaseSize());
     output.putInt("Size", this.getSlots());
-    output.putChild("Stacks", this.getStacks());
-    output.putChild("Cosmetics", this.getCosmeticStacks());
+    this.getStacks().serialize(output.child("Stacks"));
+    this.getCosmeticStacks().serialize(output.child("Cosmetics"));
     output.store("Renders", Codec.BOOL.listOf(), this.getRenders());
     output.store("ActiveStates", Codec.BOOL.listOf(), this.getActiveStates());
     output.putBoolean("Cosmetic", this.hasCosmetic());

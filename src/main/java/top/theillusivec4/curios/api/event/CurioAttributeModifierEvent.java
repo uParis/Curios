@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -20,6 +21,7 @@
 
 package top.theillusivec4.curios.api.event;
 
+import net.fabricmc.fabric.api.event.Event;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.LinkedHashMultimap;
 import com.google.common.collect.Multimap;
@@ -39,7 +41,6 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
-import net.neoforged.bus.api.Event;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 import top.theillusivec4.curios.api.CurioAttributeModifiers;
@@ -57,9 +58,14 @@ import top.theillusivec4.curios.api.type.ISlotType;
  *
  * <p>This event may be fired on both the logical server and logical client.
  *
- * <p>This event is fired on the {@link net.neoforged.neoforge.common.NeoForge#EVENT_BUS}.
+ * <p>This event is fired on {@link #EVENT}.
  */
-public class CurioAttributeModifierEvent extends Event {
+public class CurioAttributeModifierEvent {
+  /**
+   * Fabric port: the event to register listeners on (the NeoForge event bus in the original).
+   */
+  public static final Event<CuriosEventListener<CurioAttributeModifierEvent>> EVENT = CuriosEvents.create();
+
 
   private final ItemStack stack;
   private final CurioAttributeModifiers defaultModifiers;

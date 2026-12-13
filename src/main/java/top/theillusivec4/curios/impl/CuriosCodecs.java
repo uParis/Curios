@@ -1,3 +1,7 @@
+/*
+ * Modified for the Fabric port by uParis, 2026 (see PORTING.md)
+ */
+
 package top.theillusivec4.curios.impl;
 
 import com.mojang.datafixers.util.Either;
@@ -9,6 +13,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import javax.annotation.Nonnull;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceCondition;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceConditions;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -21,8 +27,6 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.neoforged.neoforge.common.conditions.ConditionalOps;
-import net.neoforged.neoforge.common.conditions.ICondition;
 import top.theillusivec4.curios.CuriosConstants;
 import top.theillusivec4.curios.api.CuriosResources;
 import top.theillusivec4.curios.api.CuriosSlotTypes;
@@ -37,6 +41,16 @@ import top.theillusivec4.curios.common.data.SlotData;
 import top.theillusivec4.curios.common.slot.SlotType;
 
 public class CuriosCodecs implements ICuriosCodecs {
+
+  // Fabric port: the load conditions of the file ("fabric:load_conditions", one condition or a
+  // list), which Fabric API checks before the file is read. The original used the NeoForge
+  // "neoforge:conditions" list.
+  private static final Codec<List<ResourceCondition>> CONDITIONS_CODEC =
+      ResourceCondition.CODEC.xmap(
+          condition -> List.of(condition),
+          conditions -> conditions.size() == 1 ? conditions.getFirst()
+                                               : ResourceConditions.and(
+                                                   conditions.toArray(new ResourceCondition[0])));
 
   @Override
   public Codec<ISlotType> slotTypeCodec() {
@@ -141,8 +155,8 @@ public class CuriosCodecs implements ICuriosCodecs {
                 Codec.BOOL
                     .optionalFieldOf("render_toggle")
                     .forGetter(ISlotData.Entry::renderToggle),
-                ICondition.CODEC.listOf()
-                    .optionalFieldOf(ConditionalOps.DEFAULT_CONDITIONS_KEY, List.of())
+                CONDITIONS_CODEC
+                    .optionalFieldOf(ResourceConditions.CONDITIONS_KEY, List.of())
                     .forGetter(ISlotData.Entry::conditions),
                 Identifier.CODEC.listOf()
                     .optionalFieldOf("validators")
@@ -174,8 +188,8 @@ public class CuriosCodecs implements ICuriosCodecs {
                     .listOf()
                     .fieldOf("slots")
                     .forGetter(IEntitiesData.Entry::slots),
-                ICondition.CODEC.listOf()
-                    .optionalFieldOf(ConditionalOps.DEFAULT_CONDITIONS_KEY, List.of())
+                CONDITIONS_CODEC
+                    .optionalFieldOf(ResourceConditions.CONDITIONS_KEY, List.of())
                     .forGetter(IEntitiesData.Entry::conditions)
             )
             .apply(slot, EntitiesData.Entry::new));

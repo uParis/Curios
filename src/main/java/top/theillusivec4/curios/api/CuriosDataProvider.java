@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -39,9 +40,7 @@ import net.minecraft.data.tags.TagAppender;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.level.block.Block;
-import net.neoforged.neoforge.common.data.BlockTagCopyingItemTagProvider;
-import net.neoforged.neoforge.common.data.BlockTagsProvider;
+import net.minecraft.data.tags.TagsProvider;
 import top.theillusivec4.curios.api.internal.CuriosServices;
 import top.theillusivec4.curios.api.type.data.IEntitiesData;
 import top.theillusivec4.curios.api.type.data.ISlotData;
@@ -67,11 +66,7 @@ public abstract class CuriosDataProvider implements DataProvider {
     this.slotsPathProvider =
         output.createPathProvider(PackOutput.Target.DATA_PACK, "curios/slots");
     this.registries = registries;
-    CuriosBlockTagsProvider blockTagsProvider =
-        new CuriosBlockTagsProvider(output, registries, modId);
-    this.itemTagsProvider =
-        new CuriosItemTagsProvider(output, registries, blockTagsProvider.contentsGetter(),
-                                   modId);
+    this.itemTagsProvider = new CuriosItemTagsProvider(output, registries);
   }
 
   public abstract void generate(HolderLookup.Provider registries);
@@ -163,29 +158,24 @@ public abstract class CuriosDataProvider implements DataProvider {
     return CuriosServices.SLOTS.getEntitiesData();
   }
 
-  private static class CuriosBlockTagsProvider extends BlockTagsProvider {
+  // Fabric port: a plain vanilla item tags provider replaces the NeoForge
+  // BlockTagCopyingItemTagProvider of the original (Curios never copied block tags).
+  private static class CuriosItemTagsProvider extends TagsProvider<Item> {
 
-    public CuriosBlockTagsProvider(PackOutput output,
-                                   CompletableFuture<HolderLookup.Provider> lookupProvider,
-                                   String modId) {
-      super(output, lookupProvider, modId);
-    }
-
-    @Override
-    protected void addTags(@Nonnull HolderLookup.Provider provider) {
-
-    }
-  }
-
-  private static class CuriosItemTagsProvider extends BlockTagCopyingItemTagProvider {
-
-    CompletableFuture<HolderLookup.Provider> lookupProvider;
+    private final CompletableFuture<HolderLookup.Provider> lookupProvider;
 
     public CuriosItemTagsProvider(PackOutput output,
-                                  CompletableFuture<HolderLookup.Provider> lookupProvider,
-                                  CompletableFuture<TagLookup<Block>> blockTags, String modid) {
-      super(output, lookupProvider, blockTags, modid);
+                                  CompletableFuture<HolderLookup.Provider> lookupProvider) {
+      super(output, Registries.ITEM, lookupProvider);
       this.lookupProvider = lookupProvider;
+    }
+
+    // The tags are filled by CuriosDataProvider#generate before this provider runs: keep them
+    // (vanilla clears the builders here and refills them from addTags).
+    @Nonnull
+    @Override
+    protected CompletableFuture<HolderLookup.Provider> createContentsProvider() {
+      return this.lookupProvider;
     }
 
     @Nonnull
@@ -194,15 +184,8 @@ public abstract class CuriosDataProvider implements DataProvider {
       return super.tag(tag);
     }
 
-    @Nonnull
-    @Override
-    protected CompletableFuture<HolderLookup.Provider> createContentsProvider() {
-      return this.lookupProvider;
-    }
-
     @Override
     protected void addTags(@Nonnull HolderLookup.Provider provider) {
-
     }
   }
 }

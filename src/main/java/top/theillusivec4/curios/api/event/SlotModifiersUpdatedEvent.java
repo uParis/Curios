@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -20,10 +21,10 @@
 
 package top.theillusivec4.curios.api.event;
 
+import net.fabricmc.fabric.api.event.Event;
 import com.google.common.collect.ImmutableSet;
 import java.util.Set;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.neoforge.event.entity.living.LivingEvent;
 
 /**
  * This event is fired when the slot size is dynamically changed during gameplay through slot
@@ -33,9 +34,14 @@ import net.neoforged.neoforge.event.entity.living.LivingEvent;
  *
  * <br>{@link #types} contains the affected {@link top.theillusivec4.curios.api.type.ISlotType}.
  *
- * <p>This event is fired on the {@link net.neoforged.neoforge.common.NeoForge#EVENT_BUS}.
+ * <p>This event is fired on {@link #EVENT}.
  **/
-public class SlotModifiersUpdatedEvent extends LivingEvent {
+public class SlotModifiersUpdatedEvent extends CuriosLivingEvent {
+  /**
+   * Fabric port: the event to register listeners on (the NeoForge event bus in the original).
+   */
+  public static final Event<CuriosEventListener<SlotModifiersUpdatedEvent>> EVENT = CuriosEvents.create();
+
 
   private final Set<String> types;
 

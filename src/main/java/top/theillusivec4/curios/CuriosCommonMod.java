@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -20,124 +21,137 @@
 
 package top.theillusivec4.curios;
 
+import net.fabricmc.api.DedicatedServerModInitializer;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
+import net.fabricmc.fabric.api.resource.v1.reloader.ResourceReloaderKeys;
 import net.minecraft.core.component.TypedDataComponent;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.ModLoader;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.config.ModConfig;
-import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
-import net.neoforged.neoforge.resource.VanillaServerListeners;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import top.theillusivec4.curios.api.CuriosCapability;
 import top.theillusivec4.curios.api.CuriosSlotTypes;
+import top.theillusivec4.curios.api.event.CuriosEvents;
 import top.theillusivec4.curios.api.extensions.RegisterCuriosExtensionsEvent;
 import top.theillusivec4.curios.api.internal.CuriosServices;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
 import top.theillusivec4.curios.common.CuriosCommonEvents;
-import top.theillusivec4.curios.common.capability.CurioInventoryCapability;
 import top.theillusivec4.curios.common.capability.CombinedCuriosResourceHandler;
+import top.theillusivec4.curios.common.capability.CurioInventory;
 import top.theillusivec4.curios.common.capability.ItemizedCurioCapability;
 import top.theillusivec4.curios.common.data.CuriosSlotResources;
 import top.theillusivec4.curios.common.integration.CuriosIntegrations;
 import top.theillusivec4.curios.common.network.NetworkHandler;
-import top.theillusivec4.curios.config.CuriosClientConfig;
-import top.theillusivec4.curios.config.CuriosConfig;
+import top.theillusivec4.curios.config.CuriosConfigFiles;
 import top.theillusivec4.curios.impl.CuriosRegistry;
 import top.theillusivec4.curios.server.command.CuriosCommand;
 import top.theillusivec4.curios.server.command.CuriosSelectorOptions;
 
-@Mod(CuriosConstants.MOD_ID)
-public class CuriosCommonMod {
+/**
+ * Fabric port: the common initializer ({@code main} entrypoint) and the dedicated server
+ * initializer ({@code server} entrypoint), in place of the NeoForge {@code @Mod} class and its
+ * mod bus listeners.
+ */
+public class CuriosCommonMod implements ModInitializer, DedicatedServerModInitializer {
 
-  public CuriosCommonMod(IEventBus eventBus, ModContainer modContainer) {
-    CuriosRegistry.init(eventBus);
-    CuriosIntegrations.setup(eventBus);
-    eventBus.addListener(this::setup);
-    eventBus.addListener(this::registerCaps);
-    eventBus.addListener(this::registerPayloadHandler);
-    NeoForge.EVENT_BUS.addListener(this::registerCommands);
-    NeoForge.EVENT_BUS.addListener(this::reload);
-    modContainer.registerConfig(ModConfig.Type.CLIENT, CuriosClientConfig.CLIENT_SPEC);
-    modContainer.registerConfig(ModConfig.Type.COMMON, CuriosConfig.COMMON_SPEC);
-    modContainer.registerConfig(ModConfig.Type.SERVER, CuriosConfig.SERVER_SPEC);
-  }
+  private static boolean extensionsRegistered;
 
-  private void registerPayloadHandler(final RegisterPayloadHandlersEvent evt) {
-    NetworkHandler.register(evt.registrar("1.0"));
-  }
+  @Override
+  public void onInitialize() {
+    CuriosConfigFiles.loadCommon();
+    CuriosRegistry.init();
+    CuriosIntegrations.setup();
+    NetworkHandler.register();
+    registerCaps();
+    CommandRegistrationCallback.EVENT.register(
+        (dispatcher, buildContext, selection) -> CuriosCommand.register(dispatcher,
+                                                                        buildContext));
+    reload();
+    CuriosCommonEvents.register();
+    // NeoForge copies the attachment to the new player on respawn (copyOnDeath) and on return
+    // from the End.
+    ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> {
+      CurioInventory old = ((CurioInventory.Holder) oldPlayer).curios$getInventory();
 
-  private void setup(FMLCommonSetupEvent evt) {
-    NeoForge.EVENT_BUS.register(new CuriosCommonEvents());
-    ModLoader.postEventWrapContainerInModOrder(new RegisterCuriosExtensionsEvent());
-    evt.enqueueWork(CuriosSelectorOptions::register);
-  }
+      if (old != null) {
 
-  private void registerCaps(RegisterCapabilitiesEvent evt) {
-
-    for (EntityType<?> entityType : BuiltInRegistries.ENTITY_TYPE) {
-
-      evt.registerEntity(CuriosCapability.ITEM_HANDLER, entityType,
-                         (entity, ctx) -> {
-
-                           if (entity instanceof LivingEntity livingEntity) {
-
-                             if (!CuriosSlotTypes.getDefaultEntitySlotTypes(livingEntity)
-                                 .isEmpty()) {
-                               return CombinedCuriosResourceHandler.from(livingEntity);
-                             }
-                           }
-                           return null;
-                         });
-
-      evt.registerEntity(CuriosCapability.INVENTORY, entityType,
-                         (entity, ctx) -> {
-
-                           if (entity instanceof LivingEntity livingEntity) {
-
-                             if (!CuriosSlotTypes.getDefaultEntitySlotTypes(livingEntity)
-                                 .isEmpty()) {
-                               return new CurioInventoryCapability(livingEntity);
-                             }
-                           }
-                           return null;
-                         });
-    }
-
-    for (Item item : BuiltInRegistries.ITEM) {
-      evt.registerItem(CuriosCapability.ITEM, (stack, ctx) -> {
-        Item it = stack.getItem();
-        ICurioItem curioItem = CuriosServices.EXTENSIONS.getCurioItem(item);
-
-        if (curioItem == null && it instanceof ICurioItem itemCurio) {
-          curioItem = itemCurio;
+        try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(
+            oldPlayer.problemPath(), CuriosConstants.LOG)) {
+          TagValueOutput output =
+              TagValueOutput.createWithContext(reporter, oldPlayer.registryAccess());
+          old.serialize(output);
+          CompoundTag tag = output.buildResult();
+          CurioInventory.get(newPlayer)
+              .deserialize(TagValueInput.create(reporter, newPlayer.registryAccess(), tag));
         }
+      }
+    });
+    CuriosSelectorOptions.register();
+  }
 
-        if (curioItem != null && curioItem.hasCurioCapability(stack)) {
-          return new ItemizedCurioCapability(curioItem, stack);
-        }
-        return null;
-      }, item);
+  @Override
+  public void onInitializeServer() {
+    registerExtensions();
+  }
+
+  /**
+   * Fires {@link RegisterCuriosExtensionsEvent} once, after every mod initializer ran (the
+   * NeoForge common setup in the original). Called by the client and dedicated server
+   * initializers.
+   */
+  public static void registerExtensions() {
+
+    if (!extensionsRegistered) {
+      extensionsRegistered = true;
+      CuriosEvents.post(RegisterCuriosExtensionsEvent.EVENT, new RegisterCuriosExtensionsEvent());
     }
   }
 
-  private void registerCommands(RegisterCommandsEvent evt) {
-    CuriosCommand.register(evt.getDispatcher(), evt.getBuildContext());
+  // Fabric port: Fabric API lookups, with fallback providers so that every entity type and item
+  // is covered, including those registered after Curios (NeoForge RegisterCapabilitiesEvent).
+  private static void registerCaps() {
+    CuriosCapability.ITEM_HANDLER.registerFallback((entity, ctx) -> {
+
+      if (entity instanceof LivingEntity livingEntity
+          && !CuriosSlotTypes.getDefaultEntitySlotTypes(livingEntity).isEmpty()) {
+        return CombinedCuriosResourceHandler.from(livingEntity);
+      }
+      return null;
+    });
+    CuriosCapability.INVENTORY.registerFallback(
+        (entity, ctx) -> entity instanceof LivingEntity livingEntity
+                         ? CuriosServices.REGISTRY.createCuriosInventory(livingEntity) : null);
+    CuriosCapability.ITEM.registerFallback((stack, ctx) -> {
+      Item item = stack.getItem();
+      ICurioItem curioItem = CuriosServices.EXTENSIONS.getCurioItem(item);
+
+      if (curioItem == null && item instanceof ICurioItem itemCurio) {
+        curioItem = itemCurio;
+      }
+
+      if (curioItem != null && curioItem.hasCurioCapability(stack)) {
+        return new ItemizedCurioCapability(curioItem, stack);
+      }
+      return null;
+    });
   }
 
-  private void reload(final AddServerReloadListenersEvent evt) {
-    CuriosSlotResources.SERVER = new CuriosSlotResources(evt.getRegistryAccess());
-    evt.addListener(CuriosSlotResources.ID, CuriosSlotResources.SERVER);
-    evt.addDependency(VanillaServerListeners.LAST, CuriosSlotResources.ID);
+  private static void reload() {
+    CuriosSlotResources.SERVER = new CuriosSlotResources(null);
+    ResourceLoader loader = ResourceLoader.get(PackType.SERVER_DATA);
+    loader.registerReloadListener(CuriosSlotResources.ID, CuriosSlotResources.SERVER);
+    // NeoForge: after the last vanilla listener
+    loader.addListenerOrdering(ResourceReloaderKeys.Server.RECIPES, CuriosSlotResources.ID);
+    loader.addListenerOrdering(ResourceReloaderKeys.Server.FUNCTIONS, CuriosSlotResources.ID);
+    loader.addListenerOrdering(ResourceReloaderKeys.Server.ADVANCEMENTS, CuriosSlotResources.ID);
   }
 
   public static String itemCacheKey(ItemStack stack) {

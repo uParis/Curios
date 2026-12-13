@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2020 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -19,18 +20,7 @@
 
 package top.theillusivec4.curiostest.common.item;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import javax.annotation.Nonnull;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.EntityModel;
-import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.entity.RenderLayerParent;
-import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
-import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -39,19 +29,12 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootContext;
 import top.theillusivec4.curios.api.SlotContext;
-import top.theillusivec4.curios.api.client.ICurioRenderer;
 import top.theillusivec4.curios.api.type.capability.ICurio;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
-import top.theillusivec4.curiostest.CuriosTest;
-import top.theillusivec4.curiostest.client.CuriosLayerDefinitions;
-import top.theillusivec4.curiostest.client.model.AmuletModel;
 
-public class AmuletItem extends Item implements ICurioItem, ICurioRenderer {
-
-  private static final Identifier AMULET_TEXTURE =
-      Identifier.fromNamespaceAndPath(CuriosTest.MODID,
-                                      "textures/entity/amulet.png");
-  private Object model;
+// Fabric port: the rendering moved to the client class AmuletRenderer, so that the item loads on
+// a dedicated server (Fabric refuses client classes there).
+public class AmuletItem extends Item implements ICurioItem {
 
   public AmuletItem(Item.Properties properties) {
     super(properties);
@@ -85,28 +68,5 @@ public class AmuletItem extends Item implements ICurioItem, ICurioRenderer {
   @Override
   public int getFortuneLevel(SlotContext slotContext, LootContext lootContext, ItemStack stack) {
     return 3;
-  }
-
-  @Override
-  public <S extends LivingEntityRenderState, M extends EntityModel<? super S>> void render(
-      ItemStack stack, SlotContext slotContext, PoseStack poseStack,
-      SubmitNodeCollector submitNodeCollector, int packedLight, S renderState,
-      RenderLayerParent<S, M> renderLayerParent, EntityRendererProvider.Context context,
-      float yRotation, float xRotation) {
-
-    if (this.model == null) {
-      this.model = new AmuletModel(
-          Minecraft.getInstance().getEntityModels().bakeLayer(CuriosLayerDefinitions.AMULET));
-    }
-
-    if (this.model instanceof AmuletModel amuletModel) {
-
-      if (renderState instanceof HumanoidRenderState humanoidRenderState) {
-        amuletModel.setupAnim(humanoidRenderState);
-        submitNodeCollector.submitModel(amuletModel, humanoidRenderState, poseStack,
-                                        RenderTypes.armorCutoutNoCull(AMULET_TEXTURE), packedLight,
-                                        OverlayTexture.NO_OVERLAY, 0, null);
-      }
-    }
   }
 }

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -26,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -35,6 +38,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -44,6 +48,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.phys.Vec3;
@@ -147,7 +153,11 @@ public interface ICurio {
    * @return The default curio attribute modifiers.
    */
   default CurioAttributeModifiers getDefaultCurioAttributeModifiers() {
-    Map<String, ISlotType> slots = CuriosSlotTypes.getItemSlotTypes(this.getStack(), true);
+    // Port fix: the original always read the client slot data, which a dedicated server never
+    // has, so modifiers declared with getAttributeModifiers(SlotContext, Identifier) did nothing
+    // there. Read the slot data of the physical side.
+    Map<String, ISlotType> slots = CuriosSlotTypes.getItemSlotTypes(this.getStack(),
+        FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT);
     CurioAttributeModifiers.Builder builder = CurioAttributeModifiers.builder();
 
     for (String slot : slots.keySet()) {
@@ -303,9 +313,9 @@ public interface ICurio {
    * @return Amount of additional Fortune levels that will be applied when mining
    */
   default int getFortuneLevel(SlotContext slotContext, @Nullable LootContext lootContext) {
-    return getStack().getEnchantmentLevel(
+    return EnchantmentHelper.getItemEnchantmentLevel(
         slotContext.entity().level().holderLookup(Registries.ENCHANTMENT)
-            .getOrThrow(Enchantments.FORTUNE));
+            .getOrThrow(Enchantments.FORTUNE), getStack());
   }
 
   /**
@@ -317,9 +327,9 @@ public interface ICurio {
    * @return Amount of additional Looting levels that will be applied in LootingLevelEvent
    */
   default int getLootingLevel(SlotContext slotContext, @Nullable LootContext lootContext) {
-    return getStack().getEnchantmentLevel(
+    return EnchantmentHelper.getItemEnchantmentLevel(
         slotContext.entity().level().holderLookup(Registries.ENCHANTMENT)
-            .getOrThrow(Enchantments.LOOTING));
+            .getOrThrow(Enchantments.LOOTING), getStack());
   }
 
   /**
@@ -330,7 +340,8 @@ public interface ICurio {
    * @return True if nearby piglins are neutral, false otherwise
    */
   default boolean makesPiglinsNeutral(SlotContext slotContext) {
-    return getStack().makesPiglinsNeutral(slotContext.entity());
+    // Fabric port: the default of the NeoForge ItemStack#makesPiglinsNeutral
+    return getStack().is(ItemTags.PIGLIN_SAFE_ARMOR);
   }
 
   /**
@@ -341,7 +352,8 @@ public interface ICurio {
    * @return True if the user can walk on powder snow, false otherwise
    */
   default boolean canWalkOnPowderedSnow(SlotContext slotContext) {
-    return getStack().canWalkOnPowderedSnow(slotContext.entity());
+    // Fabric port: the default of the NeoForge ItemStack#canWalkOnPowderedSnow
+    return getStack().is(Items.LEATHER_BOOTS);
   }
 
   /**
@@ -355,7 +367,8 @@ public interface ICurio {
   default boolean isEnderMask(SlotContext slotContext, EnderMan enderMan) {
 
     if (slotContext.entity() instanceof Player player) {
-      return getStack().isGazeDisguise(player, enderMan);
+      // Fabric port: the default of the NeoForge ItemStack#isGazeDisguise
+      return getStack().is(ItemTags.GAZE_DISGUISE_EQUIPMENT);
     } else {
       return false;
     }

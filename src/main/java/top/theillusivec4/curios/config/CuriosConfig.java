@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -21,25 +22,24 @@
 package top.theillusivec4.curios.config;
 
 import java.util.List;
-import net.neoforged.neoforge.common.ModConfigSpec;
 import org.apache.commons.lang3.tuple.Pair;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.CuriosResources;
 
 public class CuriosConfig {
 
-  public static final ModConfigSpec SERVER_SPEC;
+  public static final CuriosConfigSpec SERVER_SPEC;
   public static final Server SERVER;
-  public static final ModConfigSpec COMMON_SPEC;
+  public static final CuriosConfigSpec COMMON_SPEC;
   public static final Common COMMON;
   private static final String CONFIG_PREFIX = "gui." + CuriosResources.MOD_ID + ".config.";
 
   static {
-    final Pair<Server, ModConfigSpec> specPair = new ModConfigSpec.Builder()
+    final Pair<Server, CuriosConfigSpec> specPair = new CuriosConfigSpec()
         .configure(Server::new);
     SERVER_SPEC = specPair.getRight();
     SERVER = specPair.getLeft();
-    final Pair<Common, ModConfigSpec> cspecPair = new ModConfigSpec.Builder()
+    final Pair<Common, CuriosConfigSpec> cspecPair = new CuriosConfigSpec()
         .configure(Common::new);
     COMMON_SPEC = cspecPair.getRight();
     COMMON = cspecPair.getLeft();
@@ -47,9 +47,9 @@ public class CuriosConfig {
 
   public static class Common {
 
-    public ModConfigSpec.ConfigValue<List<? extends String>> slots;
+    public CuriosConfigSpec.ConfigValue<List<? extends String>> slots;
 
-    public Common(ModConfigSpec.Builder builder) {
+    public Common(CuriosConfigSpec builder) {
       slots = builder.comment("""
               List of slots to create or modify.
               See documentation for syntax: https://docs.illusivesoulworks.com/curios/configuration#slot-configuration
@@ -63,11 +63,11 @@ public class CuriosConfig {
 
   public static class Server {
 
-    public ModConfigSpec.EnumValue<KeepCurios> keepCurios;
-    public ModConfigSpec.IntValue minimumColumns;
-    public ModConfigSpec.IntValue maxSlotsPerPage;
+    public CuriosConfigSpec.EnumValue<KeepCurios> keepCurios;
+    public CuriosConfigSpec.IntValue minimumColumns;
+    public CuriosConfigSpec.IntValue maxSlotsPerPage;
 
-    public Server(ModConfigSpec.Builder builder) {
+    public Server(CuriosConfigSpec builder) {
       keepCurios = builder.comment("""
               Sets behavior for keeping Curios items on death.
               ON - Curios items are kept on death

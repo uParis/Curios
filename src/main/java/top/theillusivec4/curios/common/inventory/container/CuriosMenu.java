@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -45,7 +46,7 @@ import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.neoforged.neoforge.network.PacketDistributor;
+import top.theillusivec4.curios.common.network.CuriosPacketDistributor;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.CuriosSlotTypes;
 import top.theillusivec4.curios.api.type.ICuriosMenu;
@@ -237,7 +238,7 @@ public class CuriosMenu extends AbstractCraftingMenu implements ICuriosMenu {
       }
 
       if (!this.isLocalWorld) {
-        PacketDistributor.sendToPlayer((ServerPlayer) this.player,
+        CuriosPacketDistributor.sendToPlayer((ServerPlayer) this.player,
                                        new SPacketPage(this.containerId, page));
       }
     }
@@ -520,7 +521,7 @@ public class CuriosMenu extends AbstractCraftingMenu implements ICuriosMenu {
       this.moveToPage = -1;
 
       if (!this.isLocalWorld) {
-        PacketDistributor.sendToPlayer((ServerPlayer) this.player,
+        CuriosPacketDistributor.sendToPlayer((ServerPlayer) this.player,
                                        new SPacketQuickMove(this.containerId, this.moveFromIndex));
       }
     }

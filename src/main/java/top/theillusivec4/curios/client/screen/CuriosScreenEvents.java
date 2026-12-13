@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -23,25 +24,37 @@ package top.theillusivec4.curios.client.screen;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.datafixers.util.Pair;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.world.inventory.Slot;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.client.event.ScreenEvent;
-import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.lwjgl.glfw.GLFW;
 import top.theillusivec4.curios.client.screen.button.CuriosButton;
 import top.theillusivec4.curios.common.network.client.CPacketDestroy;
 import top.theillusivec4.curios.config.CuriosClientConfig;
 
+// Fabric port: NeoForge ScreenEvent.Init.Post and ScreenEvent.MouseButtonPressed.Pre are Fabric
+// ScreenEvents.AFTER_INIT and ScreenMouseEvents.beforeMouseClick.
 public class CuriosScreenEvents {
 
-  @SubscribeEvent
-  public void postScreenInit(final ScreenEvent.Init.Post evt) {
-    Screen screen = evt.getScreen();
+  public static void register() {
+    ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+      postScreenInit(screen);
+
+      if (screen instanceof CreativeModeInventoryScreen) {
+        ScreenMouseEvents.beforeMouseClick(screen).register(CuriosScreenEvents::preMouseClick);
+      }
+    });
+  }
+
+  public static void postScreenInit(final Screen screen) {
 
     if (!CuriosClientConfig.CLIENT.enableButton.get()) {
       return;
@@ -55,28 +68,27 @@ public class CuriosScreenEvents {
       int y = offsets.getSecond();
       int size = isCreative ? 8 : 10;
       int yOffset = isCreative ? 67 : 81;
-      evt.addListener(
-          new CuriosButton(gui, gui.getLeftPos() + x - 2, gui.getTopPos() + y + yOffset, size, size,
+      Screens.getWidgets(screen).add(
+          new CuriosButton(gui, gui.leftPos + x - 2, gui.topPos + y + yOffset, size, size,
                            isCreative ? CuriosButton.SMALL : CuriosButton.BIG));
     }
   }
 
-  @SubscribeEvent
-  public void preMouseClick(final ScreenEvent.MouseButtonPressed.Pre evt) {
+  public static void preMouseClick(final Screen screen, final MouseButtonEvent event) {
     Window window = Minecraft.getInstance().getWindow();
     boolean isLeftShiftDown = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_LEFT_SHIFT);
     boolean isRightShiftDown = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_RIGHT_SHIFT);
     boolean isShiftDown = isLeftShiftDown || isRightShiftDown;
 
-    if (!(evt.getScreen() instanceof CreativeModeInventoryScreen gui) || !isShiftDown
+    if (!(screen instanceof CreativeModeInventoryScreen gui) || !isShiftDown
         || !gui.isInventoryOpen()) {
       return;
     }
     Slot destroyItemSlot = gui.destroyItemSlot;
-    Slot slot = gui.getHoveredSlot();
+    Slot slot = gui.hoveredSlot;
 
     if (destroyItemSlot != null && slot == destroyItemSlot) {
-      ClientPacketDistributor.sendToServer(new CPacketDestroy());
+      ClientPlayNetworking.send(new CPacketDestroy());
     }
   }
 }

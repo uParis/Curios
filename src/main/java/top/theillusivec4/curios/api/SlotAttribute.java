@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -28,6 +29,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.codec.StreamCodec;
@@ -35,6 +37,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import top.theillusivec4.curios.api.internal.CuriosServices;
 
 /**
@@ -66,8 +69,17 @@ public class SlotAttribute extends Attribute {
     return CuriosResources.resource(this.getIdentifier());
   }
 
+  /**
+   * Formats a slot modifier for tooltips.
+   *
+   * <p>Fabric port: an override of the NeoForge {@code IAttributeExtension#toComponent} in the
+   * original. Curios calls it itself for every tooltip line of a slot modifier.
+   *
+   * @param modif the modifier
+   * @param flag  the tooltip flag
+   * @return the tooltip line
+   */
   @Nonnull
-  @Override
   public MutableComponent toComponent(@Nonnull AttributeModifier modif, @Nonnull TooltipFlag flag) {
     double value = modif.amount();
     String key = value > 0 ? "curios.modifiers.slots.plus" : "curios.modifiers.slots.take";
@@ -77,9 +89,29 @@ public class SlotAttribute extends Attribute {
     }
     ChatFormatting color = this.getStyle(value > 0);
     Component attrDesc = Component.translatable(this.getDescriptionId());
-    Component valueComp = this.toValueComponent(modif.operation(), value, flag);
+    Component valueComp = toValueComponent(modif.operation(), value);
     MutableComponent comp = Component.translatable(key, valueComp, attrDesc).withStyle(color);
-    return comp.append(this.getDebugInfo(modif, flag));
+    return comp.append(getDebugInfo(modif, flag));
+  }
+
+  // Fabric port: as the NeoForge IAttributeExtension#toValueComponent.
+  private static Component toValueComponent(AttributeModifier.Operation op, double value) {
+
+    if (op == AttributeModifier.Operation.ADD_VALUE) {
+      return Component.literal(ItemAttributeModifiers.ATTRIBUTE_MODIFIER_FORMAT.format(value));
+    }
+    return Component.literal(
+        ItemAttributeModifiers.ATTRIBUTE_MODIFIER_FORMAT.format(value * 100) + "%");
+  }
+
+  // Fabric port: as the NeoForge IAttributeExtension#getDebugInfo.
+  private static Component getDebugInfo(AttributeModifier modif, TooltipFlag flag) {
+
+    if (flag.isAdvanced()) {
+      return Component.literal(" ")
+          .append(Component.literal("[" + modif.id() + "]").withStyle(ChatFormatting.GRAY));
+    }
+    return CommonComponents.EMPTY;
   }
 
   @Deprecated()

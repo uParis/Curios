@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -26,8 +27,9 @@ import top.theillusivec4.curios.api.CuriosResources;
 
 public class CuriosKeyMappings {
 
-  public static final KeyMapping.Category CURIOS_KEY_CATEGORY = new KeyMapping.Category(
-      CuriosResources.resource("key.curios.category"));
+  // Upstream fix 6cf6d5e8 (key category localization), applied by hand for the Fabric port.
+  public static final KeyMapping.Category CURIOS_KEY_CATEGORY = KeyMapping.Category.register(
+      CuriosResources.resource("general"));
 
   public static final KeyMapping OPEN_CURIOS_INVENTORY =
       new KeyMapping("key.curios.open.desc", GLFW.GLFW_KEY_G, CURIOS_KEY_CATEGORY);

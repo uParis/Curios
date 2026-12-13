@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -26,6 +27,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -48,7 +51,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import top.theillusivec4.curios.CuriosConstants;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.client.ICuriosScreen;
@@ -118,7 +120,7 @@ public class CuriosScreen extends AbstractRecipeBookScreen<CuriosMenu>
     this.buttonCurios =
         new CuriosButton(
             this,
-            this.getLeftPos() + offsets.getFirst() - 2,
+            this.leftPos + offsets.getFirst() - 2,
             this.height / 2 + offsets.getSecond() - 2,
             10,
             10,
@@ -150,18 +152,18 @@ public class CuriosScreen extends AbstractRecipeBookScreen<CuriosMenu>
 
     if (this.menu.hasCosmetics) {
       this.cosmeticButton =
-          new CosmeticButton(this, this.getLeftPos() + 17, this.getTopPos() - 18, 20, 17);
+          new CosmeticButton(this, this.leftPos + 17, this.topPos - 18, 20, 17);
       this.addRenderableWidget(this.cosmeticButton);
     }
 
     if (this.menu.totalPages > 1) {
       this.nextPage =
           new PageButton(
-              this, this.getLeftPos() + 17, this.getTopPos() + 2, 11, 12, PageButton.Type.NEXT);
+              this, this.leftPos + 17, this.topPos + 2, 11, 12, PageButton.Type.NEXT);
       this.addRenderableWidget(this.nextPage);
       this.prevPage =
           new PageButton(
-              this, this.getLeftPos() + 17, this.getTopPos() + 2, 11, 12, PageButton.Type.PREVIOUS);
+              this, this.leftPos + 17, this.topPos + 2, 11, 12, PageButton.Type.PREVIOUS);
       this.addRenderableWidget(this.prevPage);
     }
 
@@ -179,9 +181,9 @@ public class CuriosScreen extends AbstractRecipeBookScreen<CuriosMenu>
                 0,
                 CURIO_INVENTORY,
                 (button) ->
-                    ClientPacketDistributor.sendToServer(
+                    ClientPlayNetworking.send(
                         new CPacketToggleRender(
-                            curioSlot.getId(), inventorySlot.getSlotIndex()))));
+                            curioSlot.getId(), inventorySlot.getContainerSlot()))));
       }
     }
   }
@@ -219,8 +221,8 @@ public class CuriosScreen extends AbstractRecipeBookScreen<CuriosMenu>
     if (!this.isRenderButtonHovered
         && clientPlayer != null
         && clientPlayer.inventoryMenu.getCarried().isEmpty()
-        && this.getHoveredSlot() != null) {
-      Slot slot = this.getHoveredSlot();
+        && this.hoveredSlot != null) {
+      Slot slot = this.hoveredSlot;
 
       if (slot instanceof CurioSlot slotCurio && this.minecraft != null) {
         ItemStack stack =
@@ -294,9 +296,8 @@ public class CuriosScreen extends AbstractRecipeBookScreen<CuriosMenu>
 
     if (super.keyPressed(event)) {
       return true;
-    } else if (CuriosKeyMappings.OPEN_CURIOS_INVENTORY.isActiveAndMatches(
-        InputConstants.getKey(event))) {
-      LocalPlayer playerEntity = this.getMinecraft().player;
+    } else if (CuriosKeyMappings.OPEN_CURIOS_INVENTORY.matches(event)) {
+      LocalPlayer playerEntity = this.minecraft.player;
 
       if (playerEntity != null) {
         playerEntity.closeContainer();
@@ -405,7 +406,7 @@ public class CuriosScreen extends AbstractRecipeBookScreen<CuriosMenu>
 
                   if (slot instanceof CurioSlot curioSlot && curioSlot.isCosmetic()) {
                     guiGraphics.blit(RenderPipelines.GUI_TEXTURED, CURIO_INVENTORY,
-                        slot.x + this.getLeftPos() - 1, slot.y + this.getTopPos() - 1,
+                        slot.x + this.leftPos - 1, slot.y + this.topPos - 1,
                         32, 50, 18, 18, 256, 256);
                   }
                 }
@@ -471,6 +472,20 @@ public class CuriosScreen extends AbstractRecipeBookScreen<CuriosMenu>
     }
   }
 
+  // Fabric port: the item and its decorations, as the NeoForge
+  // AbstractContainerScreen#renderSlotContents.
+  private void renderSlotContents(GuiGraphicsExtractor graphics, ItemStack itemstack, Slot slot,
+                                  @Nullable String countString) {
+    int seed = slot.x + slot.y * this.imageWidth;
+
+    if (slot.isFake()) {
+      graphics.fakeItem(itemstack, slot.x, slot.y, seed);
+    } else {
+      graphics.item(itemstack, slot.x, slot.y, seed);
+    }
+    graphics.itemDecorations(this.font, itemstack, slot.x, slot.y, countString);
+  }
+
   /**
    * Test if the 2D point is in a rectangle (relative to the GUI). Args : rectX, rectY, rectWidth,
    * rectHeight, pointX, pointY
@@ -503,12 +518,12 @@ public class CuriosScreen extends AbstractRecipeBookScreen<CuriosMenu>
       double p_94686_, double p_94687_, double p_94688_, double p_294830_) {
 
     if (this.menu.totalPages > 1
-        && p_94686_ < this.getLeftPos()
-        && p_94686_ > this.getLeftPos() - this.panelWidth
-        && p_94687_ > this.getTopPos()
-        && p_94687_ < this.getTopPos() + this.imageHeight
+        && p_94686_ < this.leftPos
+        && p_94686_ > this.leftPos - this.panelWidth
+        && p_94687_ > this.topPos
+        && p_94687_ < this.topPos + this.imageHeight
         && scrollCooldown <= 0) {
-      ClientPacketDistributor.sendToServer(
+      ClientPlayNetworking.send(
           new CPacketPage(this.getMenu().containerId, p_294830_ == -1));
       scrollCooldown = 2;
     }

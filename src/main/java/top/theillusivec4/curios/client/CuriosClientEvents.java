@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -29,9 +30,21 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.function.Consumer;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.entity.ClientAvatarEntity;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -40,24 +53,11 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.loading.FMLLoader;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RenderArmEvent;
-import net.neoforged.neoforge.client.network.ClientPacketDistributor;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.common.util.AttributeTooltipContext;
-import net.neoforged.neoforge.common.util.AttributeUtil;
-import net.neoforged.neoforge.event.AddAttributeTooltipsEvent;
-import net.neoforged.neoforge.event.GatherSkippedAttributeTooltipsEvent;
-import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
-import org.jspecify.annotations.NonNull;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.CuriosResources;
 import top.theillusivec4.curios.api.CuriosSlotTypes;
@@ -69,15 +69,22 @@ import top.theillusivec4.curios.api.type.capability.ICurioItem;
 import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 import top.theillusivec4.curios.common.network.client.CPacketOpenCurios;
 
+// Fabric port: the NeoForge client event subscribers of the original, wired to Fabric API
+// callbacks in register() and to client mixins where Fabric API has no event.
 public class CuriosClientEvents {
 
-  @SubscribeEvent
-  public <T extends Avatar & ClientAvatarEntity> void renderHand(
-      final RenderArmEvent<@NonNull T> evt) {
+  public static void register() {
+    ClientTickEvents.END_CLIENT_TICK.register(client -> onClientTick());
+    ItemTooltipCallback.EVENT.register(
+        (stack, context, flag, lines) -> onTooltip(stack, context, lines));
+  }
+
+  // Fabric port: called before a first-person arm renders (NeoForge RenderArmEvent).
+  public static void renderHand(HumanoidArm arm, PoseStack poseStack,
+                                SubmitNodeCollector submitNodeCollector, int lightCoords) {
     Minecraft mc = Minecraft.getInstance();
 
     if (mc.player != null) {
-      PoseStack poseStack = evt.getPoseStack();
       poseStack.pushPose();
       AbstractClientPlayer clientPlayer = mc.player;
       EntityRenderer<? super AbstractClientPlayer, ?>
@@ -107,12 +114,12 @@ public class CuriosClientEvents {
                   ICurioRenderer.get(stack).renderFirstPersonHand(
                       stack,
                       slotContext,
-                      evt.getArm(),
+                      arm,
                       poseStack,
-                      evt.getSubmitNodeCollector(),
+                      submitNodeCollector,
                       avatarRenderState,
                       clientPlayer,
-                      evt.getLightCoords()
+                      lightCoords
                   );
                 }
               }
@@ -122,34 +129,32 @@ public class CuriosClientEvents {
     }
   }
 
-  @SubscribeEvent
-  public void onClientTick(ClientTickEvent.Post evt) {
+  public static void onClientTick() {
 
     if (CuriosKeyMappings.OPEN_CURIOS_INVENTORY.consumeClick() && Minecraft.getInstance()
         .isWindowActive()) {
-      ClientPacketDistributor.sendToServer(new CPacketOpenCurios(ItemStack.EMPTY));
+      ClientPlayNetworking.send(new CPacketOpenCurios(ItemStack.EMPTY));
     }
   }
 
-  @SubscribeEvent
-  public void onAttributeTooltip(final AddAttributeTooltipsEvent evt) {
-    AttributeTooltipContext context = evt.getContext();
-    ItemStack stack = evt.getStack();
-    GatherSkippedAttributeTooltipsEvent skipped =
-        NeoForge.EVENT_BUS.post(new GatherSkippedAttributeTooltipsEvent(stack, context));
+  // Fabric port: called after the vanilla attribute modifiers of the tooltip (NeoForge
+  // AddAttributeTooltipsEvent). NeoForge's GatherSkippedAttributeTooltipsEvent has no equivalent,
+  // so no modifier is skipped, and each modifier uses the vanilla tooltip line.
+  public static void onAttributeTooltip(final ItemStack stack, final Item.TooltipContext context,
+                                        final TooltipDisplay display, final Player player,
+                                        final TooltipFlag flag,
+                                        final Consumer<Component> consumer) {
 
-    if (skipped.isSkippingAll()) {
+    if (!display.shows(DataComponents.ATTRIBUTE_MODIFIERS)) {
       return;
     }
     List<Component> attributesTooltip = new ArrayList<>();
-    Player player = context.player();
     Set<String> slots = getItemStackSlots(stack, player).keySet();
 
     for (String identifier : slots) {
       SlotContext slotContext = new SlotContext(identifier, player, 0, false, true);
       Multimap<Holder<Attribute>, AttributeModifier> attributes = LinkedHashMultimap.create();
       ICurioItem.forEachModifier(stack, slotContext, attributes::put);
-      attributes.values().removeIf(modifier -> skipped.isSkipped(modifier.id()));
 
       if (attributes.isEmpty()) {
         continue;
@@ -159,24 +164,20 @@ public class CuriosClientEvents {
           Component.translatable("curios.modifiers." + identifier).withStyle(ChatFormatting.GOLD));
 
       if (player != null) {
-        AttributeUtil.applyTextFor(
-            stack,
-            attributesTooltip::add,
-            attributes,
-            AttributeTooltipContext.of(player, context, context.tooltipDisplay(), context.flag()));
+        attributes.forEach(
+            (attribute, modifier) -> ItemAttributeModifiers.Display.attributeModifiers()
+                .apply(attributesTooltip::add, player, attribute, modifier));
       }
     }
-    evt.addTooltipLines(
-        CuriosApi.getCurio(stack)
-            .map(curio -> curio.getAttributesTooltip(attributesTooltip, context))
-            .orElse(attributesTooltip)
-            .toArray(new Component[0]));
+    CuriosApi.getCurio(stack)
+        .map(curio -> curio.getAttributesTooltip(attributesTooltip, context))
+        .orElse(attributesTooltip)
+        .forEach(consumer);
   }
 
-  @SubscribeEvent
-  public void onTooltip(final ItemTooltipEvent evt) {
-    ItemStack stack = evt.getItemStack();
-    Player player = evt.getEntity();
+  public static void onTooltip(final ItemStack stack, final Item.TooltipContext context,
+                               final List<Component> lines) {
+    Player player = Minecraft.getInstance().player;
 
     if (stack.isEmpty()) {
       return;
@@ -204,11 +205,10 @@ public class CuriosClientEvents {
       type = type.withStyle(ChatFormatting.YELLOW);
       slotsTooltip.append(type);
     }
-    Item.TooltipContext context = evt.getContext();
     List<Component> toAdd = List.of(slotsTooltip);
-    evt.getToolTip()
+    lines
         .addAll(
-            1,
+            Math.min(1, lines.size()),
             CuriosApi.getCurio(stack)
                 .map(curio -> curio.getSlotsTooltip(toAdd, context))
                 .orElse(toAdd));
@@ -219,7 +219,9 @@ public class CuriosClientEvents {
     Map<String, ISlotType> map =
         player != null
             ? CuriosSlotTypes.getItemSlotTypes(stack, player)
-            : CuriosSlotTypes.getItemSlotTypes(stack, FMLLoader.getCurrent().getDist().isClient());
+            : CuriosSlotTypes.getItemSlotTypes(stack,
+                                              FabricLoader.getInstance().getEnvironmentType()
+                                                  == EnvType.CLIENT);
 
     for (Map.Entry<String, ISlotType> entry : map.entrySet()) {
       ISlotType slotType = entry.getValue();

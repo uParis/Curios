@@ -1,3 +1,7 @@
+/*
+ * Modified for the Fabric port by uParis, 2026 (see PORTING.md)
+ */
+
 package top.theillusivec4.curios.api;
 
 import java.util.Locale;
@@ -9,14 +13,15 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.fml.loading.FMLLoader;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.loader.api.FabricLoader;
 import top.theillusivec4.curios.api.internal.CuriosServices;
 import top.theillusivec4.curios.api.type.ISlotType;
 
 public final class CuriosSlotTypes {
 
   public static ISlotType getSlotType(String id) {
-    return getSlotType(id, FMLLoader.getCurrent().getDist().isClient());
+    return getSlotType(id, isClient());
   }
 
   public static ISlotType getSlotType(String id, boolean isClient) {
@@ -24,7 +29,12 @@ public final class CuriosSlotTypes {
   }
 
   public static Map<String, ISlotType> getSlotTypes() {
-    return getSlotTypes(FMLLoader.getCurrent().getDist().isClient());
+    return getSlotTypes(isClient());
+  }
+
+  // Fabric port: physical side, like FMLLoader.getCurrent().getDist().isClient() in the original.
+  private static boolean isClient() {
+    return FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT;
   }
 
   public static Map<String, ISlotType> getSlotTypes(boolean isClient) {

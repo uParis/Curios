@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "curiostest",
+  "version": "${version}",
+  "name": "Curios Test",
+  "description": "Test content for the Curios API Fabric port. Development only, never shipped.",
+  "authors": ["C4"],
+  "license": "${license}",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["top.theillusivec4.curiostest.CuriosTest"],
+    "client": [
+      "top.theillusivec4.curiostest.CuriosTestClient",
+      "top.theillusivec4.curiostest.ingame.InGameTest"
+    ],
+    "fabric-datagen": ["top.theillusivec4.curiostest.CuriosTestDataGenerator"]
+  },
+  "mixins": [{"config": "curiostest.mixins.json", "environment": "client"}],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "curios": "*"
+  }
+}

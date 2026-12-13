@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -21,7 +22,7 @@
 package top.theillusivec4.curios.api;
 
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.neoforge.transfer.access.ItemAccess;
+import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
 import org.jspecify.annotations.Nullable;
 import top.theillusivec4.curios.api.common.inventory.CuriosResourceHandler;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
@@ -40,14 +41,16 @@ public record SlotContext(String identifier, LivingEntity entity, int index, boo
                           boolean visible) {
 
   @Nullable
-  public ItemAccess getItemAccess() {
+  public ContainerItemContext getItemAccess() {
     ICuriosItemHandler inv = CuriosApi.getCuriosInventoryOrNull(entity);
 
     if (inv != null) {
       return inv.getStacksHandler(identifier).map(stacksHandler -> {
         IDynamicStackHandler stacks =
             cosmetic ? stacksHandler.getCosmeticStacks() : stacksHandler.getStacks();
-        return ItemAccess.forHandlerIndex(new CuriosResourceHandler(stacks), index);
+        CuriosResourceHandler handler = new CuriosResourceHandler(stacks);
+        return index < handler.getSlotCount()
+               ? ContainerItemContext.ofSingleSlot(handler.getSlot(index)) : null;
       }).orElse(null);
     }
     return null;

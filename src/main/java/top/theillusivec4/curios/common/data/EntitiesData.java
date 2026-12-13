@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -29,12 +30,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import com.mojang.serialization.JsonOps;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceCondition;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceConditions;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
-import net.neoforged.neoforge.common.conditions.ICondition;
 import top.theillusivec4.curios.api.CuriosSlotTypes;
 import top.theillusivec4.curios.api.CuriosTags;
 import top.theillusivec4.curios.api.type.data.IEntitiesData;
@@ -46,7 +49,7 @@ public class EntitiesData implements IEntitiesData {
       new ArrayList<>();
   private final List<Either<String, IEntitySlotEntry>> slots = new ArrayList<>();
   private Boolean replace;
-  private List<ICondition> conditions;
+  private List<ResourceCondition> conditions;
 
   @Override
   public IEntitiesData replace(boolean replace) {
@@ -138,7 +141,7 @@ public class EntitiesData implements IEntitiesData {
   }
 
   @Override
-  public IEntitiesData addCondition(ICondition condition) {
+  public IEntitiesData addCondition(ResourceCondition condition) {
 
     if (this.conditions == null) {
       this.conditions = new ArrayList<>();
@@ -184,7 +187,12 @@ public class EntitiesData implements IEntitiesData {
     }
 
     if (this.conditions != null) {
-      ICondition.writeConditions(provider, jsonObject, this.conditions);
+      // Fabric port: written as "fabric:load_conditions" (NeoForge ResourceCondition#writeConditions).
+      ResourceCondition condition = this.conditions.size() == 1 ? this.conditions.getFirst()
+                                    : ResourceConditions.and(
+                                        this.conditions.toArray(new ResourceCondition[0]));
+      jsonObject.add(ResourceConditions.CONDITIONS_KEY, ResourceCondition.CODEC.encodeStart(
+          provider.createSerializationContext(JsonOps.INSTANCE), condition).getOrThrow());
     }
     return jsonObject;
   }
@@ -192,7 +200,7 @@ public class EntitiesData implements IEntitiesData {
   public record Entry(boolean replace,
                       List<Either<TagKey<EntityType<?>>, ResourceKey<EntityType<?>>>> entities,
                       List<Either<String, IEntitySlotEntry>> slots,
-                      List<ICondition> conditions) implements IEntitiesData.Entry {
+                      List<ResourceCondition> conditions) implements IEntitiesData.Entry {
 
   }
 

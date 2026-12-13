@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -33,12 +34,12 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.items.ItemStackHandler;
+
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.event.CurioCanEquipEvent;
 import top.theillusivec4.curios.api.event.CurioCanUnequipEvent;
+import top.theillusivec4.curios.api.event.CuriosEvents;
 import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 
 public class DynamicStackHandler extends ItemStackHandler implements IDynamicStackHandler {
@@ -73,7 +74,7 @@ public class DynamicStackHandler extends ItemStackHandler implements IDynamicSta
         && CuriosApi.getCurio(stack).map(curio -> curio.canEquip(ctx)).orElse(true)
         && super.isItemValid(slot, stack));
     CurioCanEquipEvent equipEvent = new CurioCanEquipEvent(stack, ctx, originalResult);
-    NeoForge.EVENT_BUS.post(equipEvent);
+    CuriosEvents.post(CurioCanEquipEvent.EVENT, equipEvent);
     TriState result = equipEvent.getEquipResult();
     return (result == TriState.DEFAULT && originalResult) || result == TriState.TRUE;
   }
@@ -88,7 +89,7 @@ public class DynamicStackHandler extends ItemStackHandler implements IDynamicSta
         || !EnchantmentHelper.has(existing, EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE))
         && CuriosApi.getCurio(existing).map(curio -> curio.canUnequip(ctx)).orElse(true);
     CurioCanUnequipEvent unequipEvent = new CurioCanUnequipEvent(existing, ctx, originalResult);
-    NeoForge.EVENT_BUS.post(unequipEvent);
+    CuriosEvents.post(CurioCanUnequipEvent.EVENT, unequipEvent);
     TriState result = unequipEvent.getUnequipResult();
 
     if ((result == TriState.DEFAULT && originalResult) || result == TriState.TRUE) {

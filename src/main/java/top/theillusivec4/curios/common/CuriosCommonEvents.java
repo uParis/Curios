@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -38,11 +39,22 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.annotation.Nullable;
+import net.minecraft.world.entity.monster.EnderMan;
+import top.theillusivec4.curios.api.event.CuriosEvents;
+import top.theillusivec4.curios.config.CuriosConfigFiles;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -58,24 +70,10 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.gamerules.GameRules;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.OnDatapackSyncEvent;
-import net.neoforged.neoforge.event.entity.EntityEvent;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import net.neoforged.neoforge.event.entity.living.EnderManAngerEvent;
-import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
-import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerXpEvent;
-import net.neoforged.neoforge.event.level.BlockDropsEvent;
-import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
-import net.neoforged.neoforge.event.tick.EntityTickEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.server.ServerLifecycleHooks;
+import top.theillusivec4.curios.common.network.CuriosPacketDistributor;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotAttribute;
 import top.theillusivec4.curios.api.SlotContext;
@@ -92,6 +90,7 @@ import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
 import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 import top.theillusivec4.curios.common.data.CuriosSlotResources;
 import top.theillusivec4.curios.common.inventory.container.CuriosMenu;
+import top.theillusivec4.curios.common.network.server.sync.SPacketSyncConfig;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncCurios;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncData;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncModifiers;
@@ -100,13 +99,52 @@ import top.theillusivec4.curios.common.network.server.sync.SPacketSyncStack.Hand
 import top.theillusivec4.curios.config.CuriosConfig;
 import top.theillusivec4.curios.impl.CuriosRegistry;
 
+// Fabric port: the NeoForge event subscribers of the original, wired to Fabric API callbacks in
+// register() and to Curios mixins (see CuriosCommonMixinHooks) where Fabric API has no event.
 public class CuriosCommonEvents {
+
+  public static final CuriosCommonEvents INSTANCE = new CuriosCommonEvents();
+  private static MinecraftServer currentServer;
+
+  public static void register() {
+    ServerLifecycleEvents.SERVER_STARTING.register(server -> {
+      currentServer = server;
+      INSTANCE.onTagsUpdated(server);
+    });
+    ServerLifecycleEvents.SERVER_STOPPED.register(server -> currentServer = null);
+    // A player joins: the NeoForge OnDatapackSyncEvent for one player. A reload of the data packs
+    // (the event without a player) is hooked in PlayerList#reloadResources by a mixin.
+    ServerLifecycleEvents.SYNC_DATA_PACK_CONTENTS.register((player, joined) -> {
+
+      if (joined) {
+        SPacketSyncConfig.send(player);
+        INSTANCE.onDatapackSync(player.level().getServer().getPlayerList(), player);
+      }
+    });
+    ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> INSTANCE.entityJoinWorld(entity));
+    EntityTrackingEvents.START_TRACKING.register(
+        (trackedEntity, player) -> INSTANCE.playerStartTracking(trackedEntity, player));
+    UseItemCallback.EVENT.register(
+        (player, level, hand) -> INSTANCE.curioRightClick(player, hand));
+    ServerEntityEvents.EQUIPMENT_CHANGE.register(
+        (livingEntity, equipmentSlot, previousStack, currentStack) ->
+            INSTANCE.livingEquipmentChange(livingEntity, equipmentSlot, previousStack,
+                                           currentStack));
+  }
+
+  /**
+   * @return the running server, like the NeoForge {@code ServerLifecycleHooks#getCurrentServer}
+   */
+  public static MinecraftServer getCurrentServer() {
+    return currentServer;
+  }
 
   private static void handleDrops(String identifier, LivingEntity livingEntity,
                                   List<Pair<Predicate<ItemStack>, DropRule>> dropRules,
                                   NonNullList<Boolean> renders, IDynamicStackHandler stacks,
                                   boolean cosmetic, Collection<ItemEntity> drops,
-                                  boolean keepInventory, LivingDropsEvent evt) {
+                                  boolean keepInventory, DamageSource source,
+                                  boolean recentlyHit) {
     for (int i = 0; i < stacks.getSlots(); i++) {
       ItemStack stack = stacks.getStackInSlot(i);
       SlotContext slotContext = new SlotContext(identifier, livingEntity, i, cosmetic,
@@ -122,7 +160,7 @@ public class CuriosCommonEvents {
           }
         }
         DropRule dropRule = dropRuleOverride != null ? dropRuleOverride : CuriosApi.getCurio(stack)
-            .map(curio -> curio.getDropRule(slotContext, evt.getSource(), evt.isRecentlyHit()))
+            .map(curio -> curio.getDropRule(slotContext, source, recentlyHit))
             .orElse(DropRule.DEFAULT);
 
         if (dropRule == DropRule.DEFAULT) {
@@ -158,16 +196,14 @@ public class CuriosCommonEvents {
   }
 
   private static boolean handleMending(Player player, IDynamicStackHandler stacks,
-                                       PlayerXpEvent.PickupXp evt) {
+                                       ExperienceOrb orb) {
     Holder<Enchantment> mendingHolder =
         player.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
             .getOrThrow(Enchantments.MENDING);
     for (int i = 0; i < stacks.getSlots(); i++) {
       ItemStack stack = stacks.getStackInSlot(i);
 
-      if (!stack.isEmpty() && stack.getEnchantmentLevel(mendingHolder) > 0 && stack.isDamaged()) {
-        evt.setCanceled(true);
-        ExperienceOrb orb = evt.getOrb();
+      if (!stack.isEmpty() && EnchantmentHelper.getItemEnchantmentLevel(mendingHolder, stack) > 0 && stack.isDamaged()) {
         player.takeXpDelay = 2;
         player.take(orb, 1);
         int value = orb.getValue();
@@ -185,17 +221,15 @@ public class CuriosCommonEvents {
     return false;
   }
 
-  @SubscribeEvent
-  public void onTagsUpdated(final ServerAboutToStartEvent evt) {
+  public void onTagsUpdated(final MinecraftServer server) {
+    CuriosConfigFiles.loadServer(server);
     CuriosSlotResources.SERVER.populateData();
   }
 
-  @SubscribeEvent
-  public void onDatapackSync(OnDatapackSyncEvent evt) {
+  public void onDatapackSync(PlayerList playerList, @Nullable ServerPlayer syncedPlayer) {
 
-    if (evt.getPlayer() == null) {
+    if (syncedPlayer == null) {
       CuriosSlotResources.SERVER.populateData();
-      PlayerList playerList = evt.getPlayerList();
 
       for (ServerPlayer player : playerList.getPlayers()) {
         SPacketSyncData.send(player);
@@ -203,7 +237,7 @@ public class CuriosCommonEvents {
 
         if (inventory != null) {
           inventory.loadDatapacks();
-          PacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
+          CuriosPacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
               new SPacketSyncCurios(player.getId(), inventory.getCurios()));
 
           if (player.containerMenu instanceof ICuriosMenu curiosContainer) {
@@ -212,13 +246,13 @@ public class CuriosCommonEvents {
         }
       }
     } else {
-      ServerPlayer mp = evt.getPlayer();
+      ServerPlayer mp = syncedPlayer;
       SPacketSyncData.send(mp);
       ICuriosItemHandler inventory = CuriosApi.getCuriosInventoryOrNull(mp);
 
       if (inventory != null) {
         inventory.loadDatapacks();
-        PacketDistributor.sendToPlayer(mp,
+        CuriosPacketDistributor.sendToPlayer(mp,
             new SPacketSyncCurios(mp.getId(), inventory.getCurios()));
 
         if (mp.containerMenu instanceof ICuriosMenu curiosContainer) {
@@ -228,54 +262,46 @@ public class CuriosCommonEvents {
     }
   }
 
-  @SubscribeEvent
-  public void entityConstructing(EntityEvent.EntityConstructing evt) {
-    Entity entity = evt.getEntity();
+  public void entityConstructing(Entity entity) {
 
     if (entity instanceof LivingEntity livingEntity && !(entity instanceof Player)) {
       CuriosApi.getCuriosInventory(livingEntity).ifPresent(ICuriosItemHandler::loadDatapacks);
     }
   }
 
-  @SubscribeEvent
-  public void entityJoinWorld(EntityJoinLevelEvent evt) {
-    Entity entity = evt.getEntity();
+  public void entityJoinWorld(Entity entity) {
 
     if (entity instanceof ServerPlayer serverPlayerEntity) {
       CuriosApi.getCuriosInventory(serverPlayerEntity).ifPresent(handler -> {
         ServerPlayer mp = (ServerPlayer) entity;
-        PacketDistributor.sendToPlayer(mp, new SPacketSyncCurios(mp.getId(), handler.getCurios()));
+        CuriosPacketDistributor.sendToPlayer(mp, new SPacketSyncCurios(mp.getId(), handler.getCurios()));
       });
     }
   }
 
-  @SubscribeEvent
-  public void playerStartTracking(PlayerEvent.StartTracking evt) {
-    Entity target = evt.getTarget();
-    Player player = evt.getEntity();
+  public void playerStartTracking(Entity target, Player player) {
 
     if (player instanceof ServerPlayer serverPlayer && target instanceof LivingEntity livingBase) {
       CuriosApi.getCuriosInventory(livingBase).ifPresent(
-          handler -> PacketDistributor.sendToPlayer(serverPlayer,
+          handler -> CuriosPacketDistributor.sendToPlayer(serverPlayer,
               new SPacketSyncCurios(target.getId(),
                   handler.getCurios())));
     }
   }
 
-  @SubscribeEvent(priority = EventPriority.HIGHEST)
-  public void playerDrops(LivingDropsEvent evt) {
-    LivingEntity livingEntity = evt.getEntity();
+  // Fabric port: called after the vanilla death loot (the NeoForge LivingDropsEvent at highest
+  // priority in the original); the curio drops are spawned directly.
+  public void playerDrops(LivingEntity livingEntity, DamageSource source, boolean recentlyHit) {
 
     if (!livingEntity.isSpectator()) {
 
       CuriosApi.getCuriosInventory(livingEntity).ifPresent(handler -> {
-        Collection<ItemEntity> drops = evt.getDrops();
         Collection<ItemEntity> curioDrops = new ArrayList<>();
         Map<String, ICurioStacksHandler> curios = handler.getCurios();
         // todo: Fix looting levels when NeoForge has a new API or figure a workaround
         DropRulesEvent dropRulesEvent =
-            new DropRulesEvent(livingEntity, handler, evt.getSource(), 0, evt.isRecentlyHit());
-        NeoForge.EVENT_BUS.post(dropRulesEvent);
+            new DropRulesEvent(livingEntity, handler, source, 0, recentlyHit);
+        CuriosEvents.post(DropRulesEvent.EVENT, dropRulesEvent);
         List<Pair<Predicate<ItemStack>, DropRule>> dropRules = dropRulesEvent.getOverrides();
         boolean keepInventory = false;
 
@@ -291,45 +317,48 @@ public class CuriosCommonEvents {
         boolean finalKeepInventory = keepInventory;
         curios.forEach((id, stacksHandler) -> {
           handleDrops(id, livingEntity, dropRules, stacksHandler.getRenders(),
-              stacksHandler.getStacks(), false, curioDrops, finalKeepInventory, evt);
+              stacksHandler.getStacks(), false, curioDrops, finalKeepInventory, source,
+              recentlyHit);
           handleDrops(id, livingEntity, dropRules, stacksHandler.getRenders(),
-              stacksHandler.getCosmeticStacks(), true, curioDrops, finalKeepInventory, evt);
+              stacksHandler.getCosmeticStacks(), true, curioDrops, finalKeepInventory, source,
+              recentlyHit);
         });
-        CurioDropsEvent dropsEvent = NeoForge.EVENT_BUS.post(
-            new CurioDropsEvent(livingEntity, handler, evt.getSource(), curioDrops, 0,
-                evt.isRecentlyHit()));
+        CurioDropsEvent dropsEvent = CuriosEvents.post(CurioDropsEvent.EVENT,
+            new CurioDropsEvent(livingEntity, handler, source, curioDrops, 0, recentlyHit));
 
-        //noinspection ConstantValue
-        if (!dropsEvent.isCanceled() && drops != null) {
-          drops.addAll(curioDrops);
+        if (!dropsEvent.isCanceled()) {
+          curioDrops.forEach(drop -> livingEntity.level().addFreshEntity(drop));
         }
       });
     }
   }
 
-  @SubscribeEvent
-  public void playerXPPickUp(PlayerXpEvent.PickupXp evt) {
-    Player player = evt.getEntity();
+  // Fabric port: returns true to cancel the vanilla pickup (NeoForge PlayerXpEvent.PickupXp).
+  public boolean playerXPPickUp(Player player, ExperienceOrb orb) {
+    AtomicBoolean canceled = new AtomicBoolean(false);
 
     if (!player.level().isClientSide()) {
       CuriosApi.getCuriosInventory(player).ifPresent(handler -> {
         Map<String, ICurioStacksHandler> curios = handler.getCurios();
         for (ICurioStacksHandler stacksHandler : curios.values()) {
 
-          if (handleMending(player, stacksHandler.getStacks(), evt) || handleMending(player,
+          if (handleMending(player, stacksHandler.getStacks(), orb) || handleMending(player,
               stacksHandler.getCosmeticStacks(),
-              evt)) {
+              orb)) {
+            canceled.set(true);
             return;
           }
         }
       });
     }
+    return canceled.get();
   }
 
-  @SubscribeEvent
-  public void curioRightClick(PlayerInteractEvent.RightClickItem evt) {
-    Player player = evt.getEntity();
-    ItemStack stack = evt.getItemStack();
+  // Fabric port: returns the result of the use, PASS to let it continue (NeoForge
+  // PlayerInteractEvent.RightClickItem).
+  public InteractionResult curioRightClick(Player player, InteractionHand hand) {
+    ItemStack stack = player.getItemInHand(hand);
+    AtomicReference<InteractionResult> result = new AtomicReference<>(InteractionResult.PASS);
     CuriosApi.getCurio(stack).ifPresent(
         curio -> CuriosApi.getCuriosInventory(player).ifPresent(handler -> {
           Map<String, ICurioStacksHandler> curios = handler.getCurios();
@@ -362,10 +391,9 @@ public class CuriosCommonEvents {
                     int count = stack.getCount();
                     stack.shrink(count);
                   }
-                  evt.setCancellationResult(
+                  result.set(
                       player.level().isClientSide() ? InteractionResult.SUCCESS :
                           InteractionResult.SUCCESS_SERVER);
-                  evt.setCanceled(true);
                   return;
                 } else if (firstSlot == null) {
 
@@ -385,21 +413,23 @@ public class CuriosCommonEvents {
             ItemStack present = stackHandler.getStackInSlot(i);
             stackHandler.setStackInSlot(i, stack.copy());
             curio.onEquipFromUse(slotContext);
-            player.setItemInHand(evt.getHand(), present.copy());
-            evt.setCancellationResult(
+            player.setItemInHand(hand, present.copy());
+            result.set(
                 player.level().isClientSide() ? InteractionResult.SUCCESS :
                     InteractionResult.SUCCESS_SERVER);
-            evt.setCanceled(true);
           }
         }));
+    return result.get();
   }
 
-  @SubscribeEvent(priority = EventPriority.HIGHEST)
-  public void onBreakBlock(BlockDropsEvent event) {
-    AtomicInteger experience = new AtomicInteger(event.getDroppedExperience());
+  // Fabric port: returns the experience dropped by a broken block (NeoForge BlockDropsEvent at
+  // highest priority); called with the vanilla amount when the block pops its experience.
+  public int onBreakBlock(ServerLevel level, @Nullable Entity breaker, ItemStack tool,
+                          int droppedExperience) {
+    AtomicInteger experience = new AtomicInteger(droppedExperience);
 
-    if (experience.get() <= 0 || !(event.getBreaker() instanceof LivingEntity entity)) {
-      return;
+    if (experience.get() <= 0 || !(breaker instanceof LivingEntity entity)) {
+      return droppedExperience;
     }
 
     CuriosApi.getCuriosInventory(entity).ifPresent(handler -> {
@@ -412,7 +442,7 @@ public class CuriosCommonEvents {
               renderStates.size() > i && renderStates.get(i));
 
           experience.addAndGet(
-              EnchantmentHelper.processBlockExperience(event.getLevel(), event.getTool(),
+              EnchantmentHelper.processBlockExperience(level, tool,
                   CuriosApi.getCurio(stacks.getStackInSlot(i))
                       .map(curio -> curio.getFortuneLevel(
                           context, null)).orElse(0)));
@@ -420,28 +450,28 @@ public class CuriosCommonEvents {
       }
     });
 
-    event.setDroppedExperience(experience.get());
+    return experience.get();
   }
 
   static Map<UUID, Pair<Long, Boolean>> enderManMaskCache = new HashMap<>();
 
-  @SubscribeEvent
-  public void enderManAnger(final EnderManAngerEvent evt) {
+  // Fabric port: returns true when the player wears an ender mask curio, which stops the stare
+  // (NeoForge EnderManAngerEvent canceled).
+  public boolean enderManAnger(final EnderMan enderMan, final Player player) {
     // Check cached value first
     if (enderManMaskCache.size() > 500) {
       enderManMaskCache.clear();
     }
-    Player player = evt.getPlayer();
     long gameTime = player.level().getGameTime();
 
     if (enderManMaskCache.containsKey(player.getUUID())) {
       var pair = enderManMaskCache.get(player.getUUID());
 
       if (pair.getFirst() == gameTime) {
-        evt.setCanceled(pair.getSecond());
-        return;
+        return pair.getSecond();
       }
     }
+    AtomicBoolean canceled = new AtomicBoolean(false);
     CuriosApi.getCuriosInventory(player).ifPresent(handler -> {
       all:
       for (Map.Entry<String, ICurioStacksHandler> entry : handler.getCurios().entrySet()) {
@@ -454,24 +484,23 @@ public class CuriosCommonEvents {
                   curio -> curio.isEnderMask(new SlotContext(entry.getKey(), player, index, false,
                           renderStates.size() > index
                               && renderStates.get(index)),
-                      evt.getEntity()))
+                      enderMan))
               .orElse(false);
 
           if (hasMask) {
-            enderManMaskCache.put(player.getUUID(), Pair.of(gameTime, true));
-            evt.setCanceled(true);
+            canceled.set(true);
             break all;
           }
         }
       }
     });
-    enderManMaskCache.put(player.getUUID(), Pair.of(gameTime, false));
+    enderManMaskCache.put(player.getUUID(), Pair.of(gameTime, canceled.get()));
+    return canceled.get();
   }
 
-  @SubscribeEvent
-  public void tick(EntityTickEvent.Post evt) {
-    Entity entity = evt.getEntity();
-    MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+  // Fabric port: called after each entity tick of a level (NeoForge EntityTickEvent.Post).
+  public void tick(Entity entity) {
+    MinecraftServer server = getCurrentServer();
 
     if (server != null && !server.isDedicatedServer()) {
 
@@ -532,7 +561,7 @@ public class CuriosCommonEvents {
                     changeEvent =
                         new CurioChangeEvent.Item(livingEntity, slotContext, prevStack, stack);
                   }
-                  NeoForge.EVENT_BUS.post(changeEvent);
+                  CurioChangeEvent.post(changeEvent);
                   AttributeMap attributeMap = livingEntity.getAttributes();
                   final boolean isStateChange = flag;
 
@@ -615,7 +644,7 @@ public class CuriosCommonEvents {
           Set<ICurioStacksHandler> updates = handler.getUpdatingInventories();
 
           if (!updates.isEmpty()) {
-            PacketDistributor.sendToPlayersTrackingEntityAndSelf(livingEntity,
+            CuriosPacketDistributor.sendToPlayersTrackingEntityAndSelf(livingEntity,
                 new SPacketSyncModifiers(
                     livingEntity.getId(),
                     updates));
@@ -626,12 +655,9 @@ public class CuriosCommonEvents {
     }
   }
 
-  @SubscribeEvent
-  public void livingEquipmentChange(final LivingEquipmentChangeEvent evt) {
-    CuriosApi.getCuriosInventory(evt.getEntity()).ifPresent(inv -> {
-      ItemStack from = evt.getFrom();
-      ItemStack to = evt.getTo();
-      EquipmentSlot slot = evt.getSlot();
+  public void livingEquipmentChange(final LivingEntity livingEntity, final EquipmentSlot slot,
+                                    final ItemStack from, final ItemStack to) {
+    CuriosApi.getCuriosInventory(livingEntity).ifPresent(inv -> {
 
       if (!from.isEmpty()) {
         Multimap<String, AttributeModifier> slots = HashMultimap.create();
@@ -666,7 +692,7 @@ public class CuriosCommonEvents {
         currentCurio.map(curio -> curio.writeSyncData(slotContext))
             .orElse(new CompoundTag()) :
         new CompoundTag();
-    PacketDistributor.sendToPlayersTrackingEntityAndSelf(livingEntity,
+    CuriosPacketDistributor.sendToPlayersTrackingEntityAndSelf(livingEntity,
         new SPacketSyncStack(livingEntity.getId(),
             identifier, index,
             stack, type.ordinal(),

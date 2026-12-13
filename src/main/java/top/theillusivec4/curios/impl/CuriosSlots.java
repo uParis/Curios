@@ -1,3 +1,7 @@
+/*
+ * Modified for the Fabric port by uParis, 2026 (see PORTING.md)
+ */
+
 package top.theillusivec4.curios.impl;
 
 import com.google.common.collect.ImmutableMap;
@@ -6,8 +10,8 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.BiPredicate;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -122,7 +126,7 @@ public class CuriosSlots implements ICuriosSlots {
                    (ctx, stack) -> {
                      String id = ctx.identifier();
                      TagKey<Item> tag1 =
-                         ItemTags.create(CuriosResources.resource(id));
+                         TagKey.create(Registries.ITEM, CuriosResources.resource(id));
                      return stack.is(tag1) || stack.is(CuriosTags.CURIO);
                    });
   }

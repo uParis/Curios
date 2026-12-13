@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2020 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -25,10 +26,9 @@ import java.util.Collection;
 import java.util.List;
 import javax.annotation.Nonnull;
 import net.minecraft.core.Holder;
-import net.minecraft.data.DataGenerator;
-import net.minecraft.data.advancements.AdvancementProvider;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -43,14 +43,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.storage.loot.LootContext;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.data.event.GatherDataEvent;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTabOutput;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.Nullable;
@@ -59,38 +54,28 @@ import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.CuriosCapability;
 import top.theillusivec4.curios.api.CuriosSlotTypes;
 import top.theillusivec4.curios.api.SlotContext;
-import top.theillusivec4.curios.api.client.ICurioRenderer;
 import top.theillusivec4.curios.api.common.DropRule;
 import top.theillusivec4.curios.api.event.CurioAttributeModifierEvent;
 import top.theillusivec4.curios.api.extensions.ICurioSlotExtension;
 import top.theillusivec4.curios.api.extensions.RegisterCuriosExtensionsEvent;
 import top.theillusivec4.curios.api.type.capability.ICurio;
-import top.theillusivec4.curiostest.client.CuriosLayerDefinitions;
-import top.theillusivec4.curiostest.client.model.AmuletModel;
-import top.theillusivec4.curiostest.client.model.CrownModel;
-import top.theillusivec4.curiostest.client.model.KnucklesModel;
-import top.theillusivec4.curiostest.client.renderer.CrownRenderer;
-import top.theillusivec4.curiostest.client.renderer.KnucklesRenderer;
 import top.theillusivec4.curiostest.common.CuriosTestRegistry;
-import top.theillusivec4.curiostest.common.item.AmuletItem;
-import top.theillusivec4.curiostest.data.CuriosGenerator;
-import top.theillusivec4.curiostest.data.CuriosTestProvider;
 
-@Mod(CuriosTest.MODID)
-public class CuriosTest {
+// Fabric port: the common initializer of the test mod (NeoForge @Mod in the original). The client
+// part is in CuriosTestClient and the data generation in CuriosTestDataGenerator.
+public class CuriosTest implements ModInitializer {
 
   public static final String MODID = "curiostest";
   public static final Logger LOGGER = LogManager.getLogger();
 
-  public CuriosTest(IEventBus eventBus) {
-    CuriosTestRegistry.init(eventBus);
-    eventBus.addListener(this::clientSetup);
-    eventBus.addListener(this::registerLayers);
-    eventBus.addListener(this::creativeTab);
-    eventBus.addListener(this::registerCaps);
-    eventBus.addListener(this::gatherData);
-    eventBus.addListener(this::registerSlotExtensions);
-    NeoForge.EVENT_BUS.addListener(this::attributeModifier);
+  @Override
+  public void onInitialize() {
+    CuriosTestRegistry.init();
+    CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES)
+        .register(this::creativeTab);
+    this.registerCaps();
+    RegisterCuriosExtensionsEvent.EVENT.register(this::registerSlotExtensions);
+    CurioAttributeModifierEvent.EVENT.register(this::attributeModifier);
     CuriosSlotTypes.registerPredicate(Identifier.fromNamespaceAndPath(MODID, "test"),
                                      (ctx, stack) -> stack.getItem() == Items.OAK_BOAT);
   }
@@ -104,17 +89,8 @@ public class CuriosTest {
     }, "test");
   }
 
-  private void gatherData(final GatherDataEvent.Client evt) {
-    DataGenerator generator = evt.getGenerator();
-    generator.addProvider(true, new AdvancementProvider(generator.getPackOutput(),
-                                                        evt.getLookupProvider(),
-                                                        List.of(new CuriosGenerator())));
-    generator.addProvider(true, new CuriosTestProvider("curiostest", generator.getPackOutput(),
-                                                       evt.getLookupProvider()));
-  }
-
-  private void registerCaps(final RegisterCapabilitiesEvent evt) {
-    evt.registerItem(CuriosCapability.ITEM, (stack, ctx) -> new ICurio() {
+  private void registerCaps() {
+    CuriosCapability.ITEM.registerForItems((stack, ctx) -> new ICurio() {
 
       @Override
       public ItemStack getStack() {
@@ -129,13 +105,16 @@ public class CuriosTest {
             livingEntity.tickCount % 20 == 0) {
           livingEntity.addEffect(
               new MobEffectInstance(MobEffects.NIGHT_VISION, 300, -1, true, true));
-          stack.hurtAndBreak(1, serverLevel, livingEntity,
+          // Fabric port: vanilla takes a server player (NeoForge takes any living entity).
+          stack.hurtAndBreak(1, serverLevel,
+                             livingEntity instanceof ServerPlayer serverPlayer ? serverPlayer
+                                                                               : null,
                              item -> CuriosApi.broadcastCurioBreakEvent(slotContext));
         }
       }
     }, CuriosTestRegistry.CROWN.get());
 
-    evt.registerItem(CuriosCapability.ITEM, (stack, ctx) -> new ICurio() {
+    CuriosCapability.ITEM.registerForItems((stack, ctx) -> new ICurio() {
 
       @Override
       public void curioTick(SlotContext slotContext) {
@@ -212,7 +191,7 @@ public class CuriosTest {
       }
     }, CuriosTestRegistry.RING.get());
 
-    evt.registerItem(CuriosCapability.ITEM, (stack, ctx) -> new ICurio() {
+    CuriosCapability.ITEM.registerForItems((stack, ctx) -> new ICurio() {
 
       @Override
       public ItemStack getStack() {
@@ -258,29 +237,14 @@ public class CuriosTest {
 //    }
   }
 
-  private void creativeTab(final BuildCreativeModeTabContentsEvent evt) {
+  private void creativeTab(final FabricCreativeModeTabOutput output) {
+    Collection<ItemLike> items =
+        List.of(CuriosTestRegistry.AMULET.get(), CuriosTestRegistry.CROWN.get(),
+                CuriosTestRegistry.KNUCKLES.get(), CuriosTestRegistry.RING.get());
 
-    if (evt.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
-      Collection<ItemLike> items =
-          List.of(CuriosTestRegistry.AMULET.get(), CuriosTestRegistry.CROWN.get(),
-                  CuriosTestRegistry.KNUCKLES.get(), CuriosTestRegistry.RING.get());
-
-      for (ItemLike item : items) {
-        evt.accept(item);
-      }
+    for (ItemLike item : items) {
+      output.accept(item);
     }
   }
 
-  private void clientSetup(final FMLClientSetupEvent evt) {
-    ICurioRenderer.register(CuriosTestRegistry.AMULET.get(),
-                            () -> (AmuletItem) CuriosTestRegistry.AMULET.get());
-    ICurioRenderer.register(CuriosTestRegistry.CROWN.get(), CrownRenderer::new);
-    ICurioRenderer.register(CuriosTestRegistry.KNUCKLES.get(), KnucklesRenderer::new);
-  }
-
-  private void registerLayers(final EntityRenderersEvent.RegisterLayerDefinitions evt) {
-    evt.registerLayerDefinition(CuriosLayerDefinitions.CROWN, CrownModel::createLayer);
-    evt.registerLayerDefinition(CuriosLayerDefinitions.AMULET, AmuletModel::createLayer);
-    evt.registerLayerDefinition(CuriosLayerDefinitions.KNUCKLES, KnucklesModel::createLayer);
-  }
 }

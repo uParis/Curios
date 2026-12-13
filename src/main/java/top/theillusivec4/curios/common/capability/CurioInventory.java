@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -23,6 +24,11 @@ package top.theillusivec4.curios.common.capability;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.MapLike;
+import com.mojang.serialization.RecordBuilder;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,6 +38,7 @@ import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import javax.annotation.Nonnull;
 import net.minecraft.core.NonNullList;
 import net.minecraft.resources.Identifier;
@@ -40,8 +47,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-import net.neoforged.neoforge.attachment.IAttachmentHolder;
-import net.neoforged.neoforge.common.util.ValueIOSerializable;
+import top.theillusivec4.curios.api.common.ValueIOSerializable;
 import top.theillusivec4.curios.api.CuriosResources;
 import top.theillusivec4.curios.api.CuriosSlotTypes;
 import top.theillusivec4.curios.api.SlotResult;
@@ -63,8 +69,55 @@ public class CurioInventory implements ValueIOSerializable {
   final Cache<String, Pair<Long, List<SlotResult>>> findCuriosCache =
       CacheBuilder.newBuilder().maximumSize(100).expireAfterWrite(1, TimeUnit.SECONDS).build();
 
-  public CurioInventory(IAttachmentHolder attachmentHolder) {
-    this.owner = attachmentHolder instanceof LivingEntity ? (LivingEntity) attachmentHolder : null;
+  // Fabric port: lists the keys of an entry (the NeoForge ValueInput#keySet extension).
+  private static final MapCodec<List<String>> KEYS = new MapCodec<>() {
+
+    @Override
+    public <T> Stream<T> keys(DynamicOps<T> ops) {
+      return Stream.empty();
+    }
+
+    @Override
+    public <T> DataResult<List<String>> decode(DynamicOps<T> ops, MapLike<T> input) {
+      return DataResult.success(input.entries()
+                                    .map(entry -> ops.getStringValue(entry.getFirst()).result()
+                                        .orElse(""))
+                                    .toList());
+    }
+
+    @Override
+    public <T> RecordBuilder<T> encode(List<String> input, DynamicOps<T> ops,
+                                       RecordBuilder<T> prefix) {
+      return prefix;
+    }
+  };
+
+  public CurioInventory(LivingEntity owner) {
+    this.owner = owner;
+  }
+
+  /**
+   * Fabric port: the inventory stored on the entity, created on first access like the NeoForge
+   * attachment of the original ({@code livingEntity.getData(CuriosRegistry.INVENTORY)}).
+   *
+   * @param livingEntity the entity
+   * @return the Curios inventory data of the entity
+   */
+  public static CurioInventory get(LivingEntity livingEntity) {
+    return ((Holder) livingEntity).curios$getOrCreateInventory();
+  }
+
+  /**
+   * Fabric port: implemented on {@link LivingEntity} by a mixin, which also saves the inventory
+   * with the entity and copies it to the respawned player (the NeoForge attachment, serialized and
+   * copied on death in the original).
+   */
+  public interface Holder {
+
+    CurioInventory curios$getOrCreateInventory();
+
+    @javax.annotation.Nullable
+    CurioInventory curios$getInventory();
   }
 
   public LivingEntity getOwner() {
@@ -90,9 +143,14 @@ public class CurioInventory implements ValueIOSerializable {
     for (Map.Entry<String, ISlotType> entry : defaultCurios.entrySet()) {
       String id = entry.getKey();
       ISlotType slotType = entry.getValue();
-      result.put(slotType, new CurioStacksHandler(this, id, slotType.getSize(),
+      CurioStacksHandler stacksHandler = new CurioStacksHandler(this, id, slotType.getSize(),
           slotType.useNativeGui(), slotType.hasCosmetic(), slotType.canToggleRendering(),
-          slotType.getDropRule()));
+          slotType.getDropRule());
+      // Port fix: a handler built from the slot data is loaded. Without this, the handlers of an
+      // entity with no saved Curios data (a new player, a new mob, /curios reset) ignore every
+      // size change (slot modifiers, /curios add) until the next data pack sync.
+      stacksHandler.setDataLoaded();
+      result.put(slotType, stacksHandler);
     }
     return result;
   }
@@ -214,7 +272,7 @@ public class CurioInventory implements ValueIOSerializable {
     ValueOutput.ValueOutputList list = valueOutput.childrenList(CURIOS_KEY);
     this.curios.forEach((key, stacks) -> {
       ValueOutput output = list.addChild();
-      output.putChild(key, stacks);
+      stacks.serialize(output.child(key));
     });
   }
 
@@ -229,7 +287,7 @@ public class CurioInventory implements ValueIOSerializable {
     }
     list.forEach(input -> {
 
-      for (String id : input.keySet()) {
+      for (String id : input.read(KEYS).orElse(List.of())) {
 
         if (!id.isEmpty()) {
           ICurioStacksHandler stacks = new CurioStacksHandler(this, id);

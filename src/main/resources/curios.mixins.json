@@ -5,15 +5,23 @@
   "mixins": [
     "AccessorEntity",
     "MixinApplyBonusCount",
+    "MixinBlock",
     "MixinCuriosTriggersEquip",
     "MixinEnchantedCountIncreaseFunction",
+    "MixinEnderMan",
     "MixinEntitySelectorOptions",
+    "MixinExperienceOrb",
     "MixinInventory",
     "MixinLivingEntity",
     "MixinNbtPredicate",
     "MixinPiglinAi",
+    "MixinPlayerList",
     "MixinPowderSnowBlock",
+    "MixinServerLevel",
     "MixinV1460"
   ],
+  "injectors": {
+    "defaultRequire": 1
+  },
   "minVersion": "0.8"
 }

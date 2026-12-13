@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -61,7 +62,9 @@ public interface ICurioRenderer {
    * Registers an instance of this interface, given through a supplier, to a specific item.
    *
    * <p>Renderers are loaded from the supplier during
-   * {@link net.neoforged.neoforge.client.event.EntityRenderersEvent.AddLayers} to allow for
+   * the registration of the entity render layers (Fabric port: Fabric's
+   * {@code LivingEntityRenderLayerRegistrationCallback}, the NeoForge
+   * {@code EntityRenderersEvent.AddLayers} in the original) to allow for
    * proper initialization of client and model data in the renderer instance upon construction.
    * The subsequent object that is constructed will be the one assigned to the item, and no more
    * constructions will be called afterward.
@@ -153,9 +156,8 @@ public interface ICurioRenderer {
    * Renders an ItemStack in a given SlotContext on a player's client if that player is in
    * first-person perspective and one or more of their arms are currently being rendered.
    *
-   * <p>This fires in the {@link net.neoforged.neoforge.client.event.RenderArmEvent}. The event
-   * can be subscribed to directly, but this method offers a convenient way to do so in the same
-   * location as this implementation's other rendering logic.
+   * <p>This fires just before the vanilla arm renders (Fabric port: Curios hooks the first-person
+   * arm rendering itself, the NeoForge {@code RenderArmEvent} in the original).
    *
    * <p>This fires for each arm, and only if that arm is currently being rendered. In addition, the
    * current transformations applied to the arm are already applied in the PoseStack before this

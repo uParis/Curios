@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -21,6 +22,7 @@
 package top.theillusivec4.curios.client.screen.button;
 
 import javax.annotation.Nonnull;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.components.Tooltip;
@@ -28,7 +30,6 @@ import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import top.theillusivec4.curios.api.CuriosResources;
 import top.theillusivec4.curios.client.screen.CuriosScreen;
 import top.theillusivec4.curios.common.network.client.CPacketToggleCosmetics;
@@ -48,7 +49,7 @@ public class CosmeticButton extends ImageButton implements ICuriosWidget {
     super(xIn, yIn, widthIn, heightIn, OFF,
           (button) -> {
             parentGui.getMenu().toggleCosmetics();
-            ClientPacketDistributor.sendToServer(
+            ClientPlayNetworking.send(
                 new CPacketToggleCosmetics(parentGui.getMenu().containerId));
           });
     this.parentGui = parentGui;
@@ -65,8 +66,8 @@ public class CosmeticButton extends ImageButton implements ICuriosWidget {
     } else {
       sprites1 = OFF;
     }
-    this.setX(this.parentGui.getGuiLeft() - 27);
-    this.setY(this.parentGui.getGuiTop() - 18);
+    this.setX(this.parentGui.leftPos - 27);
+    this.setY(this.parentGui.topPos - 18);
     Identifier resourcelocation = sprites1.get(this.isActive(), this.isHoveredOrFocused());
     guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, resourcelocation, this.getX(), this.getY(),
                            this.width, this.height);

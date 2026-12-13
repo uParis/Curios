@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${version}",
+  "name": "${mod_name}",
+  "description": "${mod_description}",
+  "authors": ["${mod_author}"],
+  "contributors": ["uParis (Fabric port)"],
+  "contact": {
+    "homepage": "${sources_url}",
+    "sources": "${sources_url}",
+    "issues": "${issues_url}"
+  },
+  "license": "${license}",
+  "icon": "curios_icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["top.theillusivec4.curios.CuriosCommonMod"],
+    "client": ["top.theillusivec4.curios.client.CuriosClientMod"],
+    "server": ["top.theillusivec4.curios.CuriosCommonMod"],
+    "jei_mod_plugin": ["top.theillusivec4.curios.common.integration.jei.CuriosJeiPlugin"],
+    "rei_client": ["top.theillusivec4.curios.common.integration.rei.CuriosReiPlugin"]
+  },
+  "mixins": [
+    "curios.mixins.json",
+    {
+      "config": "curios.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "accessWidener": "curios.classtweaker",
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=25"
+  }
+}

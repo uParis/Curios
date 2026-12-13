@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -20,10 +21,10 @@
 
 package top.theillusivec4.curios.api.event;
 
+import net.fabricmc.fabric.api.event.Event;
 import javax.annotation.Nonnull;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import org.jetbrains.annotations.ApiStatus;
 import top.theillusivec4.curios.api.SlotContext;
 
@@ -31,7 +32,7 @@ import top.theillusivec4.curios.api.SlotContext;
  * {@link CurioChangeEvent} is fired when the curio item of a LivingEntity changes.
  *
  * <p>This event is fired whenever changes in curios are detected in
- * {@link net.neoforged.neoforge.event.tick.EntityTickEvent}.
+ * the entity tick (Fabric port: the NeoForge EntityTickEvent in the original).
  *
  * <p>This also includes entities joining the level, as well as being cloned.
  *
@@ -41,9 +42,32 @@ import top.theillusivec4.curios.api.SlotContext;
  * <br>{@link #from} contains the {@link ItemStack} that was equipped previously.
  * <br>{@link #to} contains the {@link ItemStack} that is equipped now.
  *
- * <p>This event is fired on the {@link net.neoforged.neoforge.common.NeoForge#EVENT_BUS}.
+ * <p>This event is fired on {@link #EVENT}.
  **/
-public abstract class CurioChangeEvent extends LivingEvent {
+public abstract class CurioChangeEvent extends CuriosLivingEvent {
+  /**
+   * Fabric port: the event to register listeners on (the NeoForge event bus in the original).
+   * It receives both {@link Item} and {@link State} changes, after the listeners of
+   * {@link Item#EVENT} and {@link State#EVENT}.
+   */
+  public static final Event<CuriosEventListener<CurioChangeEvent>> EVENT = CuriosEvents.create();
+
+  /**
+   * Fabric port: fires the event on its subtype event, then on {@link #EVENT}.
+   *
+   * @param event the change event
+   * @return the same event
+   */
+  public static CurioChangeEvent post(CurioChangeEvent event) {
+    if (event instanceof Item item) {
+      Item.EVENT.invoker().onEvent(item);
+    } else if (event instanceof State state) {
+      State.EVENT.invoker().onEvent(state);
+    }
+    EVENT.invoker().onEvent(event);
+    return event;
+  }
+
 
   private final SlotContext slotContext;
   private final ItemStack from;
@@ -133,6 +157,12 @@ public abstract class CurioChangeEvent extends LivingEvent {
   public static class Item extends CurioChangeEvent {
 
     /**
+     * Fabric port: fired for item changes only, before {@link CurioChangeEvent#EVENT}.
+     */
+    public static final Event<CuriosEventListener<CurioChangeEvent.Item>> EVENT =
+        CuriosEvents.create();
+
+    /**
      * A constructor that takes a LivingEntity, SlotContext, and the previous/current ItemStacks.
      *
      * @param livingEntity  The {@link LivingEntity} equipping the ItemStacks.
@@ -170,6 +200,12 @@ public abstract class CurioChangeEvent extends LivingEvent {
    * or components but not items, as returned by {@link ItemStack#matches(ItemStack, ItemStack)}.
    */
   public static class State extends CurioChangeEvent {
+
+    /**
+     * Fabric port: fired for state changes only, before {@link CurioChangeEvent#EVENT}.
+     */
+    public static final Event<CuriosEventListener<CurioChangeEvent.State>> EVENT =
+        CuriosEvents.create();
 
     /**
      * A constructor that takes a LivingEntity, SlotContext, and the previous/current ItemStacks.

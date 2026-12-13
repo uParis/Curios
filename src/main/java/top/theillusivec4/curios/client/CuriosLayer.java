@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -54,7 +55,7 @@ public class CuriosLayer<S extends LivingEntityRenderState, M extends EntityMode
                      float horizRot) {
     poseStack.pushPose();
     List<SlotResult> slots =
-        renderState.getRenderDataOrDefault(CuriosClientMod.CUSTOM_RENDER, List.of());
+        renderState.getDataOrDefault(CuriosClientMod.CUSTOM_RENDER, List.of());
 
     for (SlotResult slot : slots) {
       ICurioRenderer.get(slot.stack()).render(

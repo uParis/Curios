@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -20,10 +21,10 @@
 
 package top.theillusivec4.curios.api.event;
 
+import net.fabricmc.fabric.api.event.Event;
 import javax.annotation.Nonnull;
 import net.minecraft.util.TriState;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import org.jetbrains.annotations.ApiStatus;
 import top.theillusivec4.curios.api.SlotContext;
 
@@ -41,9 +42,14 @@ import top.theillusivec4.curios.api.SlotContext;
  * determines the result.</li>
  * <li>{@link TriState#FALSE} means the curio item cannot be unequipped.</li></ul><br>
  *
- * <p>This event is fired on the {@link net.neoforged.neoforge.common.NeoForge#EVENT_BUS}.
+ * <p>This event is fired on {@link #EVENT}.
  */
-public class CurioCanUnequipEvent extends LivingEvent {
+public class CurioCanUnequipEvent extends CuriosLivingEvent {
+  /**
+   * Fabric port: the event to register listeners on (the NeoForge event bus in the original).
+   */
+  public static final Event<CuriosEventListener<CurioCanUnequipEvent>> EVENT = CuriosEvents.create();
+
 
   private final SlotContext slotContext;
   private final ItemStack stack;

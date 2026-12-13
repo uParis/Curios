@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -55,10 +56,6 @@ import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.level.storage.loot.LootContext;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
-import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.items.wrapper.CombinedInvWrapper;
 import top.theillusivec4.curios.CuriosCommonMod;
 import top.theillusivec4.curios.CuriosConstants;
 import top.theillusivec4.curios.api.CuriosApi;
@@ -68,6 +65,9 @@ import top.theillusivec4.curios.api.SlotResult;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
 import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
+import top.theillusivec4.curios.api.type.inventory.IItemHandlerModifiable;
+import top.theillusivec4.curios.common.inventory.CombinedInvWrapper;
+import top.theillusivec4.curios.common.inventory.ItemStackHandler;
 import top.theillusivec4.curios.impl.CuriosRegistry;
 
 public class CurioInventoryCapability implements ICuriosItemHandler {
@@ -77,7 +77,7 @@ public class CurioInventoryCapability implements ICuriosItemHandler {
 
   public CurioInventoryCapability(final LivingEntity livingEntity) {
     this.livingEntity = livingEntity;
-    this.curioInventory = livingEntity.getData(CuriosRegistry.INVENTORY.get());
+    this.curioInventory = CurioInventory.get(livingEntity);
   }
 
   @Override
@@ -375,7 +375,7 @@ public class CurioInventoryCapability implements ICuriosItemHandler {
 
       if (this.livingEntity instanceof Player player) {
         this.curioInventory.invalidStacks.forEach(
-            drop -> ItemHandlerHelper.giveItemToPlayer(player, drop));
+            drop -> player.getInventory().placeItemBackInInventory(drop));
       } else {
         this.curioInventory.invalidStacks.forEach(
             drop -> {

@@ -1,7 +1,11 @@
+/*
+ * Modified for the Fabric port by uParis, 2026 (see PORTING.md)
+ */
+
 package top.theillusivec4.curios.api.common;
 
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.common.NeoForge;
+import top.theillusivec4.curios.api.event.CuriosEvents;
 import top.theillusivec4.curios.api.CurioAttributeModifiers;
 import top.theillusivec4.curios.api.event.CurioAttributeModifierEvent;
 
@@ -21,7 +25,7 @@ public class CuriosCommonHooks {
   public static CurioAttributeModifiers computeModifiedAttributes(
       ItemStack stack, CurioAttributeModifiers defaultModifiers) {
     CurioAttributeModifierEvent event = new CurioAttributeModifierEvent(stack, defaultModifiers);
-    NeoForge.EVENT_BUS.post(event);
+    CuriosEvents.post(CurioAttributeModifierEvent.EVENT, event);
     return event.build();
   }
 }

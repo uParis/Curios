@@ -1,43 +1,27 @@
-import net.darkhax.curseforgegradle.TaskPublishCurseForge
-
-import javax.net.ssl.HttpsURLConnection
-import java.nio.charset.StandardCharsets
-
 plugins {
-    id 'java-library'
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
     id 'maven-publish'
-    id 'net.neoforged.moddev' version '2.0.141'
-    id 'idea'
-    id 'com.modrinth.minotaur' version '2.+'
-    id 'net.darkhax.curseforgegradle' version '1.+'
 }
 
-tasks.named('wrapper', Wrapper).configure {
-    distributionType = Wrapper.DistributionType.BIN
+base {
+    archivesName = "${mod_id}"
 }
 
 repositories {
-    mavenLocal()
-    maven {
-        name = "CurseMaven"
-        url = uri("https://www.cursemaven.com")
-    }
     maven {
         name = "JEI"
         url = uri("https://maven.blamejared.com/")
-    }
-    maven {
-        name = "EMI"
-        url = uri("https://maven.terraformersmc.com/")
+        content { includeGroup "mezz.jei" }
     }
     maven {
         name = "REI"
         url = uri("https://maven.shedaniel.me/")
+        content {
+            includeGroup "me.shedaniel"
+            includeGroup "me.shedaniel.cloth"
+            includeGroup "dev.architectury"
+        }
     }
-}
-
-base {
-    archivesName = "${mod_id}-neoforge"
 }
 
 java {
@@ -45,56 +29,78 @@ java {
     withSourcesJar()
 }
 
-neoForge {
-    version = project.neoforge_version
-    addModdingDependenciesTo sourceSets.test
-//    validateAccessTransformers = true
-    accessTransformers.from "src/main/resources/META-INF/accesstransformer.cfg"
-
-    runs {
-        client {
-            client()
-            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
-        }
-
-        server {
-            server()
-            programArgument '--nogui'
-            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
-        }
-
-        gameTestServer {
-            type = "gameTestServer"
-            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
-        }
-
-        clientData {
-            clientData()
-            programArguments.addAll '--mod', "curiostest", '--all', '--output', file('src/generated/test/resources/').getAbsolutePath(), '--existing', file('src/test/resources/').getAbsolutePath()
-        }
-
-        configureEach {
-            systemProperty 'forge.logging.markers', 'REGISTRIES'
-            logLevel = org.slf4j.event.Level.DEBUG
-        }
-    }
+loom {
+    accessWidenerPath = file("src/main/resources/curios.classtweaker")
 
     mods {
         "${mod_id}" {
             sourceSet sourceSets.main
         }
-
+        // Example and test content (items, renderers), never shipped in the production jar.
         "curiostest" {
             sourceSet sourceSets.test
         }
     }
+
+    runs {
+        client {
+            client()
+            runDir "run"
+        }
+        server {
+            server()
+            runDir "run/server"
+        }
+        // Development runs with the test mod (src/test), which never goes into the release jar.
+        testClient {
+            client()
+            source sourceSets.test
+            runDir "run"
+        }
+        testServer {
+            server()
+            source sourceSets.test
+            runDir "run/server"
+        }
+        // Writes the data of the test mod (slots, entities, tags, advancement) with Fabric's data
+        // generator, like the NeoForge data run of the original.
+        testDatagen {
+            server()
+            source sourceSets.test
+            runDir "build/datagen"
+            vmArg "-Dfabric-api.datagen"
+            vmArg "-Dfabric-api.datagen.output-dir=${file('src/generated/test/resources')}"
+            vmArg "-Dfabric-api.datagen.modid=curiostest"
+        }
+    }
 }
 
-sourceSets.main.resources { srcDir 'src/generated/main/resources' }
-sourceSets.test.resources { srcDir 'src/generated/test/resources' }
+sourceSets.test.resources.srcDir 'src/generated/test/resources'
 
-configurations {
-    runtimeClasspath.extendsFrom localRuntime
+dependencies {
+    // Minecraft 26.x ships unobfuscated: no mappings layer, mods are plain dependencies.
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
+
+    // Configuration files (TOML), bundled as jar-in-jar.
+    implementation "com.electronwill.night-config:core:${night_config_version}"
+    implementation "com.electronwill.night-config:toml:${night_config_version}"
+    include "com.electronwill.night-config:core:${night_config_version}"
+    include "com.electronwill.night-config:toml:${night_config_version}"
+
+    // javax.annotation (JSR 305) annotations, provided by NeoForge in the original environment.
+    compileOnly "com.google.code.findbugs:jsr305:3.0.2"
+    testCompileOnly "com.google.code.findbugs:jsr305:3.0.2"
+
+    // Optional recipe viewer integrations, compiled against and never bundled.
+    compileOnly("mezz.jei:jei-${minecraft_version}-fabric-api:${jei_version}") { transitive = false }
+    compileOnly("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}") { transitive = false }
+    compileOnly("me.shedaniel:RoughlyEnoughItems-api-fabric:${rei_version}") { transitive = false }
+
+    // The test mod compiles against the main source set.
+    testImplementation sourceSets.main.output
 }
 
 tasks.register('apiJar', Jar) {
@@ -104,238 +110,84 @@ tasks.register('apiJar', Jar) {
     from sourceSets.main.output
 }
 
+// Development only: the test mod (src/test) as a jar for the in-game test instance
+// (tools/ingame-test). Kept out of build/libs and of the publication.
+tasks.register('testModJar', Jar) {
+    archiveBaseName.set('curiostest')
+    destinationDirectory.set(layout.buildDirectory.dir('testmod'))
+    from sourceSets.test.output
+    dependsOn tasks.named('processTestResources')
+}
+
 test {
     failOnNoDiscoveredTests = false
 }
 
+def expandProps = [
+        version          : project.version,
+        minecraft_version: minecraft_version,
+        loader_version   : loader_version,
+        mod_id           : mod_id,
+        mod_name         : mod_name,
+        mod_author       : mod_author,
+        mod_description  : mod_description,
+        license          : license,
+        issues_url       : issues_url,
+        sources_url      : sources_url
+]
+
+processResources {
+    inputs.properties expandProps
+    filesMatching('fabric.mod.json') {
+        expand expandProps
+    }
+}
+
+processTestResources {
+    inputs.properties expandProps
+    filesMatching('fabric.mod.json') {
+        expand expandProps
+    }
+}
+
+def legalFiles = ["LICENSE", "COPYING", "COPYING.LESSER", "README.md", "CHANGELOG.md", "PORTING.md"]
+
 sourcesJar {
-    from(rootProject.file("LICENSE"))
-    from(rootProject.file("COPYING"))
-    from(rootProject.file("COPYING.LESSER"))
-    from(rootProject.file("README.md"))
-    from(rootProject.file("CHANGELOG.md"))
+    legalFiles.each { from(rootProject.file(it)) }
 }
 
 jar {
-    from(rootProject.file("LICENSE"))
-    from(rootProject.file("COPYING"))
-    from(rootProject.file("COPYING.LESSER"))
-    from(rootProject.file("README.md"))
-    from(rootProject.file("CHANGELOG.md"))
-}
-
-artifacts {
-    archives apiJar
-}
-
-dependencies {
-    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
-    localRuntime "mezz.jei:jei-26.2-neoforge:${jei_version}"
-
-//    compileOnly "dev.emi:emi-neoforge:${emi_version}"
-//    localRuntime "dev.emi:emi-neoforge:${emi_version}"
-
-//    compileOnly "me.shedaniel:RoughlyEnoughItems-api-neoforge:${rei_version}"
-//    compileOnly "me.shedaniel:RoughlyEnoughItems-default-plugin-neoforge:${rei_version}"
-//    localRuntime "me.shedaniel:RoughlyEnoughItems-neoforge:${rei_version}"
-}
-
-var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
-    var replaceProperties = [
-            minecraft_version      : minecraft_version,
-            minecraft_version_range: minecraft_version_range,
-            neoforge_version       : neoforge_version,
-            neoforge_version_range : neoforge_version_range,
-            mod_id                 : mod_id,
-            mod_name               : mod_name,
-            license                : license,
-            issues_url             : issues_url,
-            version                : version,
-            mod_author             : mod_author,
-            mod_description        : mod_description,
-            sources_url            : sources_url
-    ]
-    inputs.properties replaceProperties
-    expand replaceProperties
-    from "src/main/templates"
-    into "build/generated/sources/modMetadata"
-}
-
-sourceSets.main.resources.srcDir generateModMetadata
-neoForge.ideSyncTask generateModMetadata
-
-def publishDiscord() {
-    try {
-        def cfLinks = new StringJoiner('\\n')
-
-        if (project.hasProperty('curse_link')) {
-            cfLinks.add("[Download](${project.findProperty('curse_link')})")
-        }
-        def modrinthLinks = new StringJoiner('\\n')
-
-        if (project.hasProperty('modrinth_link')) {
-            modrinthLinks.add("[Download](${project.findProperty('modrinth_link')})")
-        }
-        println(cfLinks)
-        println(modrinthLinks)
-        def changelog = file("CHANGELOG_LATEST.md").getText()
-        changelog = changelog.substring(changelog.indexOf("##"))
-        changelog = changelog.replaceAll("\n","\\\\n")
-
-        if (changelog.length() >= 1024) {
-            changelog = changelog.substring(0, 900)
-            changelog = changelog + "...[(See more)](${changelog_link})"
-        }
-        println(changelog)
-        int color = 65392
-
-        if (release_type == "beta") {
-            color = 16763904
-        } else if (release_type == "alpha") {
-            color = 16724273
-        }
-        final String message = """
-            {
-              "embeds": [
-                {
-                  "title": "${mod_name} ${version}",
-                  "color": ${color},
-                  "fields": [
-                    {
-                      "name": "Minecraft Versions",
-                      "value": "${release_versions.replaceAll(",", ", ")}"
-                    },
-                    {
-                      "name": "CurseForge",
-                      "value": "${cfLinks}",
-                      "inline": true
-                    },
-                    {
-                      "name": "Modrinth",
-                      "value": "${modrinthLinks}",
-                      "inline": true
-                    },
-                    {
-                      "name": "Changelog",
-                      "value": "${changelog}"
-                    }
-                  ],
-                  "thumbnail": {
-                    "url": "${discord_thumbnail}"
-                  }
-                }
-              ]
-            }
-            """
-        println(message)
-        final URL url = URI.create("${System.getenv('DISCORD_WEBHOOK')}").toURL()
-        final HttpsURLConnection connection = (HttpsURLConnection) url.openConnection()
-        connection.addRequestProperty("Content-Type", "application/json; charset=UTF-8")
-        connection.addRequestProperty("User-Agent", "${mod_name} Gradle Upload")
-        connection.setDoOutput(true)
-        connection.setRequestMethod("POST")
-        connection.connect()
-
-        try (OutputStream out = connection.getOutputStream()) {
-            out.write(message.getBytes(StandardCharsets.UTF_8))
-        }
-        connection.getInputStream().close()
-        connection.disconnect()
-    } catch (IOException e) {
-        e.printStackTrace()
+    legalFiles.each { from(rootProject.file(it)) }
+    manifest {
+        attributes([
+                'Specification-Title'     : mod_id,
+                'Specification-Vendor'    : mod_author,
+                'Specification-Version'   : '1',
+                'Implementation-Title'    : mod_name,
+                'Implementation-Version'  : project.version,
+                'Implementation-Vendor'   : mod_author
+        ])
     }
 }
 
-def ordered(String... dependencyPaths) {
-    def dependencies = dependencyPaths.collect { tasks.getByPath(it) }
-    for (int i = 0; i < dependencies.size() - 1; i++) {
-        dependencies[i + 1].mustRunAfter(dependencies[i])
-    }
-    return dependencies
-}
-
-tasks.register('publishCurseForge', TaskPublishCurseForge) {
-    apiToken = "${System.getenv('CURSEFORGE_KEY')}"
-    //debugMode = true
-    def projectId = "${cf_id}".toString()
-    def mainFile = upload(projectId, file("${project.layout.buildDirectory.get()}/libs/${base.archivesName.get()}-${version}.jar"))
-    mainFile.changelogType = 'markdown'
-    mainFile.changelog = file('CHANGELOG_LATEST.md')
-    mainFile.releaseType = "${release_type}"
-    def sourcesFile = mainFile.withAdditionalFile(sourcesJar)
-    def apiFile = mainFile.withAdditionalFile(apiJar)
-    "${release_versions}".split(',').each {
-        mainFile.addGameVersion("${it}")
-        sourcesFile.gameVersions.add("")
-        apiFile.gameVersions.add("")
-    }
-    mainFile.addModLoader("NeoForge")
-
-    doLast {
-
-        if (project.hasProperty('cf_page') && mainFile.curseFileId != null) {
-            project.ext.curse_link = "${cf_page}/files/${mainFile.curseFileId}"
-        }
-    }
-}
-
-modrinth {
-    token = "${System.getenv('MODRINTH_KEY')}" ?: ""
-    //debugMode = true
-    projectId = "${modrinth_id}"
-    versionName = "${base.archivesName.get()}-${version}"
-    versionType = "${release_type}"
-    changelog = file('CHANGELOG_LATEST.md').text
-    uploadFile = file("${project.layout.buildDirectory.get()}/libs/${base.archivesName.get()}-${version}.jar")
-    additionalFiles = [sourcesJar, apiJar]
-    loaders = ["neoforge"]
-    gameVersions = "${release_versions}".split(",") as List<String>
-}
-
-tasks.modrinth.doLast {
-
-    if (project.hasProperty('modrinth_page') && tasks.modrinth.newVersion != null) {
-        project.ext.modrinth_link = "${modrinth_page}/version/${tasks.modrinth.newVersion.id}"
-    }
-}
-
-tasks.register('publishMod') {
-    dependsOn ordered('publish', 'modrinth', 'publishCurseForge')
-
-    doLast {
-        publishDiscord()
-    }
-}
+assemble.dependsOn apiJar
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
-}
-
-idea {
-    module {
-        downloadSources = true
-        downloadJavadoc = true
-    }
+    options.release = 25
 }
 
 publishing {
-
     publications {
-        mavenJava(MavenPublication) {
-            artifactId base.archivesName.get()
-            artifact jar
+        register('mavenJava', MavenPublication) {
+            artifactId = "${mod_id}-fabric"
+            from components.java
             artifact apiJar
-            artifact sourcesJar
         }
     }
-
     repositories {
         maven {
-            url = "${System.getenv('MAVEN_URL')}"
-            credentials {
-                username = "${System.getenv('MAVEN_USER')}"
-                password = "${System.getenv('MAVEN_PASSWORD')}"
-            }
+            url = uri("${project.layout.buildDirectory.get()}/repo")
         }
     }
 }

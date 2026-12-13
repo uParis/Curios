@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -25,7 +26,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.PacketDistributor;
+import top.theillusivec4.curios.common.network.CuriosPacketDistributor;
 import top.theillusivec4.curios.api.CuriosResources;
 import top.theillusivec4.curios.common.data.CuriosSlotResources;
 
@@ -41,7 +42,7 @@ public record SPacketSyncData(CuriosSlotResources slotResources)
       );
 
   public static void send(ServerPlayer player) {
-    PacketDistributor.sendToPlayer(player, new SPacketSyncData(CuriosSlotResources.SERVER));
+    CuriosPacketDistributor.sendToPlayer(player, new SPacketSyncData(CuriosSlotResources.SERVER));
   }
 
   @Nonnull

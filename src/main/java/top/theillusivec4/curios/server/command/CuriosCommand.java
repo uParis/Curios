@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -41,7 +42,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
+import top.theillusivec4.curios.common.network.CuriosPacketDistributor;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.CuriosResources;
 import top.theillusivec4.curios.api.CuriosSlotTypes;
@@ -326,7 +327,7 @@ public class CuriosCommand {
 
     if (curiosInventory != null) {
       curiosInventory.reset();
-      PacketDistributor.sendToPlayersTrackingEntityAndSelf(playerMP,
+      CuriosPacketDistributor.sendToPlayersTrackingEntityAndSelf(playerMP,
           new SPacketSyncCurios(playerMP.getId(), curiosInventory.getCurios()));
       source.sendSuccess(
           () -> Component.translatable("commands.curios.reset.success", playerMP.getDisplayName()),

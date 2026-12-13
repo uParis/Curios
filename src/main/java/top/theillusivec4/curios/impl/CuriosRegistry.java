@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -21,75 +22,68 @@
 package top.theillusivec4.curios.impl;
 
 import java.util.function.Supplier;
-import net.minecraft.advancements.triggers.CriterionTrigger;
-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
-import net.minecraft.commands.synchronization.ArgumentTypeInfos;
+import net.fabricmc.fabric.api.command.v2.ArgumentTypeRegistry;
 import net.minecraft.commands.synchronization.SingletonArgumentInfo;
+import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
-import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.attachment.AttachmentType;
-import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
-import net.neoforged.neoforge.registries.DeferredRegister;
-import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import top.theillusivec4.curios.api.CurioAttributeModifiers;
 import top.theillusivec4.curios.api.CuriosResources;
+import top.theillusivec4.curios.api.CuriosSlotTypes;
 import top.theillusivec4.curios.api.internal.services.ICuriosRegistry;
-import top.theillusivec4.curios.common.capability.CurioInventory;
+import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
+import top.theillusivec4.curios.common.capability.CurioInventoryCapability;
 import top.theillusivec4.curios.common.inventory.container.CuriosMenu;
 import top.theillusivec4.curios.common.util.EquipCurioTrigger;
 import top.theillusivec4.curios.server.command.CurioArgumentType;
 
+// Fabric port: entries are registered directly in the vanilla registries (NeoForge
+// DeferredRegister in the original). The entity inventory, a NeoForge attachment named
+// "curios:inventory" in the original, is held by a LivingEntity mixin (see CurioInventory#get).
 public class CuriosRegistry implements ICuriosRegistry {
 
-  private static final DeferredRegister<AttachmentType<?>> ATTACHMENT_TYPES =
-      DeferredRegister.create(
-          NeoForgeRegistries.Keys.ATTACHMENT_TYPES, CuriosResources.MOD_ID);
-  private static final DeferredRegister<CriterionTrigger<?>> CRITERION_TRIGGERS =
-      DeferredRegister.create(Registries.TRIGGER_TYPE, CuriosResources.MOD_ID);
-  private static final DeferredRegister<ArgumentTypeInfo<?, ?>> ARGUMENT_TYPES =
-      DeferredRegister.create(Registries.COMMAND_ARGUMENT_TYPE, CuriosResources.MOD_ID);
-  private static final DeferredRegister<MenuType<?>> MENU_TYPES =
-      DeferredRegister.create(Registries.MENU, CuriosResources.MOD_ID);
-  private static final DeferredRegister<DataComponentType<?>> DATA_COMPONENTS =
-      DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, CuriosResources.MOD_ID);
+  private static MenuType<CuriosMenu> curioMenu;
+  private static DataComponentType<CurioAttributeModifiers> attributeModifiers;
 
-  public static final Supplier<ArgumentTypeInfo<?, ?>> CURIO_SLOT_ARGUMENT =
-      ARGUMENT_TYPES.register("slot_type",
-                              () -> ArgumentTypeInfos.registerByClass(CurioArgumentType.class,
-                                                                      SingletonArgumentInfo.contextFree(
-                                                                          CurioArgumentType::slot)));
-
-  public static final Supplier<MenuType<CuriosMenu>> CURIO_MENU =
-      MENU_TYPES.register("curios_container",
-                          () -> IMenuTypeExtension.create(CuriosMenu::new));
-  public static final Supplier<EquipCurioTrigger> EQUIP_TRIGGER =
-      CRITERION_TRIGGERS.register("equip_curio", () -> EquipCurioTrigger.INSTANCE);
-
-  public static final Supplier<AttachmentType<CurioInventory>> INVENTORY =
-      ATTACHMENT_TYPES.register("inventory",
-                                () -> AttachmentType.serializable(CurioInventory::new)
-                                    .copyOnDeath()
-                                    .build());
+  public static final Supplier<MenuType<CuriosMenu>> CURIO_MENU = () -> curioMenu;
+  public static final Supplier<EquipCurioTrigger> EQUIP_TRIGGER = () -> EquipCurioTrigger.INSTANCE;
   public static final Supplier<DataComponentType<CurioAttributeModifiers>> ATTRIBUTE_MODIFIERS =
-      DATA_COMPONENTS.register("attribute_modifiers",
-                               () -> DataComponentType.<CurioAttributeModifiers>builder()
-                                   .persistent(CurioAttributeModifiers.CODEC)
-                                   .networkSynchronized(CurioAttributeModifiers.STREAM_CODEC)
-                                   .cacheEncoding()
-                                   .build());
+      () -> attributeModifiers;
 
-  public static void init(IEventBus eventBus) {
-    ARGUMENT_TYPES.register(eventBus);
-    MENU_TYPES.register(eventBus);
-    ATTACHMENT_TYPES.register(eventBus);
-    CRITERION_TRIGGERS.register(eventBus);
-    DATA_COMPONENTS.register(eventBus);
+  public static void init() {
+    ArgumentTypeRegistry.registerArgumentType(CuriosResources.resource("slot_type"),
+                                              CurioArgumentType.class,
+                                              SingletonArgumentInfo.contextFree(
+                                                  CurioArgumentType::slot));
+    curioMenu = Registry.register(BuiltInRegistries.MENU,
+                                  CuriosResources.resource("curios_container"),
+                                  new MenuType<>(CuriosMenu::new, FeatureFlags.VANILLA_SET));
+    Registry.register(BuiltInRegistries.TRIGGER_TYPES, CuriosResources.resource("equip_curio"),
+                      EquipCurioTrigger.INSTANCE);
+    attributeModifiers = Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE,
+                                           CuriosResources.resource("attribute_modifiers"),
+                                           DataComponentType.<CurioAttributeModifiers>builder()
+                                               .persistent(CurioAttributeModifiers.CODEC)
+                                               .networkSynchronized(
+                                                   CurioAttributeModifiers.STREAM_CODEC)
+                                               .cacheEncoding()
+                                               .build());
   }
 
   @Override
   public DataComponentType<CurioAttributeModifiers> getAttributeModifierComponent() {
     return ATTRIBUTE_MODIFIERS.get();
+  }
+
+  @Override
+  public ICuriosItemHandler createCuriosInventory(LivingEntity livingEntity) {
+
+    if (!CuriosSlotTypes.getDefaultEntitySlotTypes(livingEntity).isEmpty()) {
+      return new CurioInventoryCapability(livingEntity);
+    }
+    return null;
   }
 }

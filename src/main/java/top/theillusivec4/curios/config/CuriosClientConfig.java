@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -20,18 +21,17 @@
 
 package top.theillusivec4.curios.config;
 
-import net.neoforged.neoforge.common.ModConfigSpec;
 import org.apache.commons.lang3.tuple.Pair;
 import top.theillusivec4.curios.CuriosConstants;
 
 public class CuriosClientConfig {
 
-  public static final ModConfigSpec CLIENT_SPEC;
+  public static final CuriosConfigSpec CLIENT_SPEC;
   public static final Client CLIENT;
   private static final String CONFIG_PREFIX = "gui." + CuriosConstants.MOD_ID + ".config.";
 
   static {
-    final Pair<Client, ModConfigSpec> specPair = new ModConfigSpec.Builder()
+    final Pair<Client, CuriosConfigSpec> specPair = new CuriosConfigSpec()
         .configure(Client::new);
     CLIENT_SPEC = specPair.getRight();
     CLIENT = specPair.getLeft();
@@ -39,15 +39,15 @@ public class CuriosClientConfig {
 
   public static class Client {
 
-    public final ModConfigSpec.BooleanValue renderCurios;
-    public final ModConfigSpec.BooleanValue enableButton;
-    public final ModConfigSpec.IntValue buttonXOffset;
-    public final ModConfigSpec.IntValue buttonYOffset;
-    public final ModConfigSpec.IntValue creativeButtonXOffset;
-    public final ModConfigSpec.IntValue creativeButtonYOffset;
-    public final ModConfigSpec.EnumValue<ButtonCorner> buttonCorner;
+    public final CuriosConfigSpec.BooleanValue renderCurios;
+    public final CuriosConfigSpec.BooleanValue enableButton;
+    public final CuriosConfigSpec.IntValue buttonXOffset;
+    public final CuriosConfigSpec.IntValue buttonYOffset;
+    public final CuriosConfigSpec.IntValue creativeButtonXOffset;
+    public final CuriosConfigSpec.IntValue creativeButtonYOffset;
+    public final CuriosConfigSpec.EnumValue<ButtonCorner> buttonCorner;
 
-    Client(ModConfigSpec.Builder builder) {
+    Client(CuriosConfigSpec builder) {
 
       builder.comment("Client only settings, mostly things related to rendering").push("client");
 

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -44,7 +45,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.level.Level;
-import net.neoforged.fml.loading.FMLLoader;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.loader.api.FabricLoader;
 import top.theillusivec4.curios.api.internal.CuriosServices;
 import top.theillusivec4.curios.api.type.ISlotType;
 import top.theillusivec4.curios.api.type.capability.ICurio;
@@ -64,7 +66,8 @@ public final class CuriosApi {
    * Registers a {@link ICurioItem} instance to an item.
    * <br>
    * This will override any existing {@link ICurioItem} interfaces implemented on an item, unless
-   * those items are registered at a higher than normal priority in {@link net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent}
+   * those items have their own provider registered on {@link CuriosCapability#ITEM} (Fabric port:
+   * a higher than normal priority in the NeoForge RegisterCapabilitiesEvent in the original)
    *
    * @param item  The item to register the ICurio instance to
    * @param curio The ICurio instance that provides curio behavior for the item
@@ -90,7 +93,7 @@ public final class CuriosApi {
    * @return {@link Optional} of the curio capability
    */
   public static ICurio getCurioOrNull(ItemStack stack) {
-    return stack.getCapability(CuriosCapability.ITEM);
+    return stack.isEmpty() ? null : CuriosCapability.ITEM.find(stack, null);
   }
 
   /**
@@ -101,11 +104,7 @@ public final class CuriosApi {
    */
   public static Optional<ICuriosItemHandler> getCuriosInventory(LivingEntity livingEntity) {
 
-    if (livingEntity != null) {
-      return Optional.ofNullable(livingEntity.getCapability(CuriosCapability.INVENTORY));
-    } else {
-      return Optional.empty();
-    }
+    return Optional.ofNullable(getCuriosInventoryOrNull(livingEntity));
   }
 
   /**
@@ -115,7 +114,18 @@ public final class CuriosApi {
    * @return {@link Optional} of the curio inventory capability
    */
   public static ICuriosItemHandler getCuriosInventoryOrNull(LivingEntity livingEntity) {
-    return livingEntity.getCapability(CuriosCapability.INVENTORY);
+
+    if (livingEntity == null) {
+      return null;
+    }
+    ICuriosItemHandler handler = CuriosCapability.INVENTORY.find(livingEntity, null);
+
+    // Fabric port: Fabric API entity lookups answer null for an entity that is no longer alive,
+    // while NeoForge capabilities still answer for a dying entity (death drops, drop rules).
+    if (handler == null && !livingEntity.isAlive()) {
+      handler = CuriosServices.REGISTRY.createCuriosInventory(livingEntity);
+    }
+    return handler;
   }
 
   /**
@@ -134,7 +144,7 @@ public final class CuriosApi {
       results.putAll(CuriosSlotTypes.getItemSlotTypes(stack, livingEntity));
     } else {
       results.putAll(CuriosSlotTypes.getItemSlotTypes(
-          stack, FMLLoader.getCurrent().getDist().isClient()));
+          stack, FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT));
     }
     return results.containsKey(id);
   }

@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "package": "top.theillusivec4.curios.mixin.client",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "MixinAttributeModifiersDisplay",
+    "MixinAvatarRenderer",
+    "MixinClientLevel",
+    "MixinEntityRenderDispatcher",
+    "MixinItemStack",
+    "MixinLivingEntityRenderer"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "minVersion": "0.8"
+}

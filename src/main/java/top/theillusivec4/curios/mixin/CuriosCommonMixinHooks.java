@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -48,12 +49,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import org.apache.commons.lang3.ArrayUtils;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
+import top.theillusivec4.curios.api.type.inventory.IItemHandler;
+import top.theillusivec4.curios.api.type.inventory.IItemHandlerModifiable;
 import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 
 public class CuriosCommonMixinHooks {
@@ -61,8 +62,9 @@ public class CuriosCommonMixinHooks {
   public static Pair<String, TypeTemplate>[] attachDataFixer(Schema schema,
                                                              Pair<String, TypeTemplate>[] original) {
     return ArrayUtils.add(original,
-        Pair.of("neoforge:attachments",
-            DSL.optionalFields("curios:inventory",
+        // Fabric port: the inventory is saved under "curios:inventory" at the root of the entity
+        // (under "neoforge:attachments" in the original).
+        Pair.of("curios:inventory",
                 DSL.optionalFields("Curios",
                     DSL.list(
                         DSL.optionalFields("StacksHandler",
@@ -74,7 +76,6 @@ public class CuriosCommonMixinHooks {
                         )
                     )
                 )
-            )
         ));
   }
 

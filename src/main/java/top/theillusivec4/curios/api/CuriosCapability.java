@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -20,34 +21,41 @@
 
 package top.theillusivec4.curios.api;
 
+import net.fabricmc.fabric.api.lookup.v1.entity.EntityApiLookup;
+import net.fabricmc.fabric.api.lookup.v1.item.ItemApiLookup;
+import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
+import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
 import net.minecraft.resources.Identifier;
-import net.neoforged.neoforge.capabilities.EntityCapability;
-import net.neoforged.neoforge.capabilities.ItemCapability;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.transfer.ResourceHandler;
-import net.neoforged.neoforge.transfer.item.ItemResource;
 import top.theillusivec4.curios.api.type.capability.ICurio;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 
+/**
+ * The Curios capabilities.
+ *
+ * <p>Fabric port: the NeoForge entity and item capabilities of the original are Fabric API
+ * lookups with the same identifiers. Query them with {@code find(target, null)}, for example
+ * {@code CuriosCapability.INVENTORY.find(livingEntity, null)}.
+ */
 public class CuriosCapability {
 
   public static final Identifier ID_INVENTORY = CuriosResources.resource("inventory");
   public static final Identifier ID_ITEM_HANDLER = CuriosResources.resource("item_handler");
   public static final Identifier ID_ITEM = CuriosResources.resource("item");
 
-  public static final EntityCapability<ICuriosItemHandler, Void> INVENTORY =
-      EntityCapability.createVoid(ID_INVENTORY, ICuriosItemHandler.class);
+  public static final EntityApiLookup<ICuriosItemHandler, Void> INVENTORY =
+      EntityApiLookup.get(ID_INVENTORY, ICuriosItemHandler.class, Void.class);
 
   /**
-   * An {@link ResourceHandler} capability using {@link ItemResource} that can be accessed by
-   * external mods without requiring a dependency on Curios or this class.
-   * <br>
-   * For legacy code that expects an {@link IItemHandler} instance, use
-   * {@link IItemHandler#of(ResourceHandler)} as a wrapper for this capability.
+   * A Fabric Transfer API {@link Storage} of {@link ItemVariant} over the equipped curios (not
+   * including cosmetics), that can be accessed by external mods without requiring a dependency on
+   * Curios or this class: {@code EntityApiLookup.get(Identifier.parse("curios:item_handler"),
+   * Storage.asClass(), Void.class)}.
+   *
+   * <p>Fabric port: the NeoForge {@code ResourceHandler<ItemResource>} capability in the original.
    */
-  public static final EntityCapability<ResourceHandler<ItemResource>, Void> ITEM_HANDLER =
-      EntityCapability.createVoid(ID_ITEM_HANDLER, ResourceHandler.asClass());
+  public static final EntityApiLookup<Storage<ItemVariant>, Void> ITEM_HANDLER =
+      EntityApiLookup.get(ID_ITEM_HANDLER, Storage.asClass(), Void.class);
 
-  public static final ItemCapability<ICurio, Void> ITEM =
-      ItemCapability.createVoid(ID_ITEM, ICurio.class);
+  public static final ItemApiLookup<ICurio, Void> ITEM =
+      ItemApiLookup.get(ID_ITEM, ICurio.class, Void.class);
 }

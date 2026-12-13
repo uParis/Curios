@@ -1,12 +1,13 @@
+/*
+ * Modified for the Fabric port by uParis, 2026 (see PORTING.md)
+ */
+
 package top.theillusivec4.curiostest.common.item;
 
-import javax.annotation.Nonnull;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.equipment.ArmorMaterials;
 import net.minecraft.world.item.equipment.ArmorType;
@@ -19,23 +20,18 @@ public class TestArmor extends Item {
       Identifier.fromNamespaceAndPath(CuriosConstants.MOD_ID, "armor");
 
   public TestArmor(Properties pProperties) {
-    super(pProperties.humanoidArmor(ArmorMaterials.GOLD, ArmorType.CHESTPLATE));
+    super(withSlotModifiers(pProperties.humanoidArmor(ArmorMaterials.GOLD, ArmorType.CHESTPLATE)));
   }
 
-  @Nonnull
-  @Override
-  public ItemAttributeModifiers getDefaultAttributeModifiers(@Nonnull ItemStack stack) {
-    ItemAttributeModifiers modifiers = super.getDefaultAttributeModifiers(stack);
-    EquipmentSlot slot = this.getEquipmentSlot(stack);
-
-    if (slot != null) {
-      modifiers = CuriosApi.withSlotModifier(modifiers, "ring", ARMOR_ID, 1,
-                                             AttributeModifier.Operation.ADD_VALUE,
-                                             EquipmentSlotGroup.bySlot(slot));
-      modifiers = CuriosApi.withSlotModifier(modifiers, "necklace", ARMOR_ID, -3,
-                                             AttributeModifier.Operation.ADD_VALUE,
-                                             EquipmentSlotGroup.bySlot(slot));
-    }
-    return modifiers;
+  // Fabric port: the slot modifiers are part of the item attribute modifiers component (an
+  // override of the NeoForge Item#getDefaultAttributeModifiers in the original).
+  private static Properties withSlotModifiers(Properties properties) {
+    ItemAttributeModifiers modifiers = ArmorMaterials.GOLD.createAttributes(ArmorType.CHESTPLATE);
+    EquipmentSlotGroup group = EquipmentSlotGroup.bySlot(ArmorType.CHESTPLATE.getSlot());
+    modifiers = CuriosApi.withSlotModifier(modifiers, "ring", ARMOR_ID, 1,
+                                           AttributeModifier.Operation.ADD_VALUE, group);
+    modifiers = CuriosApi.withSlotModifier(modifiers, "necklace", ARMOR_ID, -3,
+                                           AttributeModifier.Operation.ADD_VALUE, group);
+    return properties.attributes(modifiers);
   }
 }

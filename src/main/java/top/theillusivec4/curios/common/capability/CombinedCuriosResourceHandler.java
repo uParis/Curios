@@ -1,34 +1,37 @@
+/*
+ * Modified for the Fabric port by uParis, 2026 (see PORTING.md)
+ */
+
 package top.theillusivec4.curios.common.capability;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
+import net.fabricmc.fabric.api.transfer.v1.storage.SlottedStorage;
+import net.fabricmc.fabric.api.transfer.v1.storage.base.CombinedSlottedStorage;
+
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.neoforge.transfer.CombinedResourceHandler;
-import net.neoforged.neoforge.transfer.ResourceHandler;
-import net.neoforged.neoforge.transfer.item.ItemResource;
 import top.theillusivec4.curios.api.common.inventory.CuriosResourceHandler;
 import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
-import top.theillusivec4.curios.impl.CuriosRegistry;
 
-public class CombinedCuriosResourceHandler extends CombinedResourceHandler<ItemResource> {
+// Fabric port: built on the Fabric Transfer API (the NeoForge CombinedResourceHandler in the
+// original).
+public class CombinedCuriosResourceHandler
+    extends CombinedSlottedStorage<ItemVariant, SlottedStorage<ItemVariant>> {
 
   public static CombinedCuriosResourceHandler from(final LivingEntity livingEntity) {
-    CurioInventory inv = livingEntity.getData(CuriosRegistry.INVENTORY.get());
+    CurioInventory inv = CurioInventory.get(livingEntity);
     Map<String, ICurioStacksHandler> curios = inv.curios;
-    CuriosResourceHandler[] wrappers = new CuriosResourceHandler[curios.size()];
-    int index = 0;
+    List<SlottedStorage<ItemVariant>> wrappers = new ArrayList<>(curios.size());
 
     for (ICurioStacksHandler stacksHandler : curios.values()) {
-
-      if (index < wrappers.length) {
-        wrappers[index] = new CuriosResourceHandler(stacksHandler.getStacks());
-        index++;
-      }
+      wrappers.add(new CuriosResourceHandler(stacksHandler.getStacks()));
     }
     return new CombinedCuriosResourceHandler(wrappers);
   }
 
-  @SafeVarargs
-  public CombinedCuriosResourceHandler(ResourceHandler<ItemResource>... handlers) {
+  public CombinedCuriosResourceHandler(List<SlottedStorage<ItemVariant>> handlers) {
     super(handlers);
   }
 }

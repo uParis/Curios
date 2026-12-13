@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -21,13 +22,13 @@
 package top.theillusivec4.curios.api;
 
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.transfer.access.ItemAccess;
+import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
 import org.jspecify.annotations.Nullable;
 
 public record SlotResult(SlotContext slotContext, ItemStack stack) {
 
   @Nullable
-  public ItemAccess getItemAccess() {
+  public ContainerItemContext getItemAccess() {
     return slotContext().getItemAccess();
   }
 }

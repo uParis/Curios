@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -20,6 +21,7 @@
 
 package top.theillusivec4.curios.api.event;
 
+import net.fabricmc.fabric.api.event.Event;
 import com.google.common.collect.ImmutableList;
 import com.mojang.datafixers.util.Pair;
 import java.util.ArrayList;
@@ -28,7 +30,6 @@ import java.util.function.Predicate;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import top.theillusivec4.curios.api.common.DropRule;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 
@@ -39,14 +40,20 @@ import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
  * {@link LivingEntity#die(DamageSource)}.
  *
  * <p>This event is fired inside the
- * {@link net.neoforged.neoforge.event.entity.living.LivingDropsEvent}.
+ * {@code LivingEntity#dropAllDeathLoot} (Fabric port: the NeoForge LivingDropsEvent in the
+ * original).
  *
  * <br>{@link #source} contains the DamageSource that caused the drop to occur.
  * <br>{@link #recentlyHit}determines whether the entity doing the drop has recently been damaged.
  *
- * <p>This event is fired on the {@link net.neoforged.neoforge.common.NeoForge#EVENT_BUS}.
+ * <p>This event is fired on {@link #EVENT}.
  **/
-public class DropRulesEvent extends LivingEvent {
+public class DropRulesEvent extends CuriosLivingEvent {
+  /**
+   * Fabric port: the event to register listeners on (the NeoForge event bus in the original).
+   */
+  public static final Event<CuriosEventListener<DropRulesEvent>> EVENT = CuriosEvents.create();
+
 
   private final DamageSource source;
   private final int lootingLevel;

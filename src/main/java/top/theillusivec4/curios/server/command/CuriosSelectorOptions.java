@@ -51,7 +51,9 @@ public class CuriosSelectorOptions {
   private static void curioArgument(EntitySelectorParser parser) throws CommandSyntaxException {
     StringReader reader = parser.getReader();
     boolean invert = parser.shouldInvertValue();
-    Tag tag = TagParser.create(NbtOps.INSTANCE).parseFully(reader);
+    // Port fix: parseFully required the rest of the command to be part of the tag, so any use of
+    // the option failed with "Unexpected trailing data". Read one tag, like the vanilla nbt option.
+    Tag tag = TagParser.create(NbtOps.INSTANCE).parseAsArgument(reader);
 
     if (!(tag instanceof CompoundTag compoundtag)) {
       return;

@@ -1,11 +1,15 @@
+/*
+ * Modified for the Fabric port by uParis, 2026 (see PORTING.md)
+ */
+
 package top.theillusivec4.curiostest.data;
 
 import java.util.concurrent.CompletableFuture;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceConditions;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.PackOutput;
 import net.minecraft.references.ItemIds;
 import net.minecraft.world.entity.EntityTypes;
-import net.neoforged.neoforge.common.conditions.NeoForgeConditions;
 import top.theillusivec4.curios.api.CuriosDataProvider;
 import top.theillusivec4.curios.api.CuriosTags;
 import top.theillusivec4.curios.api.common.DropRule;
@@ -28,7 +32,7 @@ public class CuriosTestProvider extends CuriosDataProvider {
         .dropRule(DropRule.ALWAYS_KEEP)
         .operation("ADD")
         .addCosmetic(true)
-        .addCondition(NeoForgeConditions.never());
+        .addCondition(ResourceConditions.alwaysFalse());
 
     ISlotData testSlot = this.createSlot("slot_from_slots").size(2);
     this.tag(testSlot).add(ItemIds.DIAMOND);
@@ -44,6 +48,6 @@ public class CuriosTestProvider extends CuriosDataProvider {
         .addAllPresetSlots()
         .addSlots("inline_from_entities")
         .addSlots(this.getSlot("slot_from_entities").size(3))
-        .addCondition(NeoForgeConditions.always());
+        .addCondition(ResourceConditions.alwaysTrue());
   }
 }

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -41,7 +42,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.RegistryAccess;
+
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -49,6 +50,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.tags.TagKey;
@@ -111,7 +113,9 @@ public class CuriosSlotResources extends SimpleJsonResourceReloadListener<JsonEl
           CuriosSlotResources::new
       );
 
-  private RegistryAccess registryAccess;
+  // Fabric port: the registries of the reload, captured from the shared reload state (given by
+  // the NeoForge AddServerReloadListenersEvent in the original).
+  private HolderLookup.Provider registryAccess;
   private Map<Identifier, JsonElement> pendingData = Map.of();
   private Map<String, ISlotType> slots = ImmutableMap.of();
   private Map<EntityType<?>, Map<String, ISlotType>> entitySlots = ImmutableMap.of();
@@ -122,7 +126,7 @@ public class CuriosSlotResources extends SimpleJsonResourceReloadListener<JsonEl
     super(ExtraCodecs.JSON, FileToIdConverter.json(folder));
   }
 
-  public CuriosSlotResources(RegistryAccess registryAccess) {
+  public CuriosSlotResources(HolderLookup.Provider registryAccess) {
     super(ExtraCodecs.JSON, FileToIdConverter.json(folder));
     this.registryAccess = registryAccess;
   }
@@ -144,6 +148,16 @@ public class CuriosSlotResources extends SimpleJsonResourceReloadListener<JsonEl
     });
     this.entitySlots = ImmutableMap.copyOf(newEntitySlots);
     this.idToMods = ImmutableMap.copyOf(idToMods);
+  }
+
+  @Override
+  public void prepareSharedState(@Nonnull SharedState sharedState) {
+    super.prepareSharedState(sharedState);
+    HolderLookup.Provider provider = sharedState.get(ResourceLoader.REGISTRY_LOOKUP_KEY);
+
+    if (provider != null) {
+      this.registryAccess = provider;
+    }
   }
 
   protected void apply(Map<Identifier, JsonElement> object,

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -28,6 +29,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import com.mojang.serialization.JsonOps;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceCondition;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceConditions;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
@@ -36,7 +40,6 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ItemLike;
-import net.neoforged.neoforge.common.conditions.ICondition;
 import top.theillusivec4.curios.api.common.DropRule;
 import top.theillusivec4.curios.api.type.data.ISlotData;
 
@@ -54,7 +57,7 @@ public class SlotData implements ISlotData {
   private DropRule dropRule;
   private Boolean renderToggle;
   private Boolean replace;
-  private List<ICondition> conditions;
+  private List<ResourceCondition> conditions;
   private List<Identifier> validators;
   private List<Either<TagKey<EntityType<?>>, ResourceKey<EntityType<?>>>> entities;
 
@@ -118,7 +121,7 @@ public class SlotData implements ISlotData {
   }
 
   @Override
-  public ISlotData addCondition(ICondition... conditions) {
+  public ISlotData addCondition(ResourceCondition... conditions) {
 
     if (this.conditions == null) {
       this.conditions = new ArrayList<>();
@@ -227,7 +230,12 @@ public class SlotData implements ISlotData {
     }
 
     if (this.conditions != null) {
-      ICondition.writeConditions(provider, jsonObject, this.conditions);
+      // Fabric port: written as "fabric:load_conditions" (NeoForge ResourceCondition#writeConditions).
+      ResourceCondition condition = this.conditions.size() == 1 ? this.conditions.getFirst()
+                                    : ResourceConditions.and(
+                                        this.conditions.toArray(new ResourceCondition[0]));
+      jsonObject.add(ResourceConditions.CONDITIONS_KEY, ResourceCondition.CODEC.encodeStart(
+          provider.createSerializationContext(JsonOps.INSTANCE), condition).getOrThrow());
     }
 
     if (this.validators != null) {
@@ -251,7 +259,7 @@ public class SlotData implements ISlotData {
                       Optional<Identifier> icon,
                       Optional<DropRule> dropRule,
                       Optional<Boolean> renderToggle,
-                      List<ICondition> conditions,
+                      List<ResourceCondition> conditions,
                       Optional<List<Identifier>> validators,
                       Optional<List<Either<TagKey<EntityType<?>>, ResourceKey<EntityType<?>>>>> entities)
       implements ISlotData.Entry {

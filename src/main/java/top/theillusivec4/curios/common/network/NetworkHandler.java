@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -20,14 +21,14 @@
 
 package top.theillusivec4.curios.common.network;
 
-import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import top.theillusivec4.curios.common.network.client.CPacketDestroy;
 import top.theillusivec4.curios.common.network.client.CPacketOpenCurios;
 import top.theillusivec4.curios.common.network.client.CPacketOpenVanilla;
 import top.theillusivec4.curios.common.network.client.CPacketPage;
 import top.theillusivec4.curios.common.network.client.CPacketToggleCosmetics;
 import top.theillusivec4.curios.common.network.client.CPacketToggleRender;
-import top.theillusivec4.curios.common.network.client.CuriosClientPayloadHandler;
 import top.theillusivec4.curios.common.network.server.CuriosServerPayloadHandler;
 import top.theillusivec4.curios.common.network.server.SPacketBreak;
 import top.theillusivec4.curios.common.network.server.SPacketGrabbedItem;
@@ -39,44 +40,56 @@ import top.theillusivec4.curios.common.network.server.sync.SPacketSyncData;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncModifiers;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncRender;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncStack;
+import top.theillusivec4.curios.common.network.server.sync.SPacketSyncConfig;
 
+// Fabric port: payload types and server receivers are registered from the common initializer,
+// the client receivers from the client initializer (CuriosClientPayloadHandler.register), in
+// place of the NeoForge PayloadRegistrar.
 public class NetworkHandler {
 
-  public static void register(final PayloadRegistrar registrar) {
-    //Client Packets
-    registrar.playToServer(CPacketDestroy.TYPE, CPacketDestroy.STREAM_CODEC,
-        CuriosServerPayloadHandler.getInstance()::handleDestroyPacket);
-    registrar.playToServer(CPacketOpenCurios.TYPE, CPacketOpenCurios.STREAM_CODEC,
-        CuriosServerPayloadHandler.getInstance()::handleOpenCurios);
-    registrar.playToServer(CPacketOpenVanilla.TYPE, CPacketOpenVanilla.STREAM_CODEC,
-        CuriosServerPayloadHandler.getInstance()::handleOpenVanilla);
-    registrar.playToServer(CPacketPage.TYPE, CPacketPage.STREAM_CODEC,
-        CuriosServerPayloadHandler.getInstance()::handlePage);
-    registrar.playToServer(CPacketToggleRender.TYPE, CPacketToggleRender.STREAM_CODEC,
-        CuriosServerPayloadHandler.getInstance()::handlerToggleRender);
-    registrar.playToServer(CPacketToggleCosmetics.TYPE, CPacketToggleCosmetics.STREAM_CODEC,
-        CuriosServerPayloadHandler.getInstance()::handlerToggleCosmetics);
+  public static void register() {
+    PayloadTypeRegistry.serverboundPlay().register(CPacketDestroy.TYPE, CPacketDestroy.STREAM_CODEC);
+    PayloadTypeRegistry.serverboundPlay()
+        .register(CPacketOpenCurios.TYPE, CPacketOpenCurios.STREAM_CODEC);
+    PayloadTypeRegistry.serverboundPlay()
+        .register(CPacketOpenVanilla.TYPE, CPacketOpenVanilla.STREAM_CODEC);
+    PayloadTypeRegistry.serverboundPlay().register(CPacketPage.TYPE, CPacketPage.STREAM_CODEC);
+    PayloadTypeRegistry.serverboundPlay()
+        .register(CPacketToggleRender.TYPE, CPacketToggleRender.STREAM_CODEC);
+    PayloadTypeRegistry.serverboundPlay()
+        .register(CPacketToggleCosmetics.TYPE, CPacketToggleCosmetics.STREAM_CODEC);
 
-    // Server Packets
-    registrar.playToClient(SPacketSyncStack.TYPE, SPacketSyncStack.STREAM_CODEC,
-        CuriosClientPayloadHandler.getInstance()::handle);
-    registrar.playToClient(SPacketGrabbedItem.TYPE, SPacketGrabbedItem.STREAM_CODEC,
-        CuriosClientPayloadHandler.getInstance()::handle);
-    registrar.playToClient(SPacketSyncCurios.TYPE, SPacketSyncCurios.STREAM_CODEC,
-        CuriosClientPayloadHandler.getInstance()::handle);
-    registrar.playToClient(SPacketSyncData.TYPE, SPacketSyncData.STREAM_CODEC,
-        CuriosClientPayloadHandler.getInstance()::handle);
-    registrar.playToClient(SPacketSyncModifiers.TYPE, SPacketSyncModifiers.STREAM_CODEC,
-        CuriosClientPayloadHandler.getInstance()::handle);
-    registrar.playToClient(SPacketSyncRender.TYPE, SPacketSyncRender.STREAM_CODEC,
-        CuriosClientPayloadHandler.getInstance()::handle);
-    registrar.playToClient(SPacketSyncActiveState.TYPE, SPacketSyncActiveState.STREAM_CODEC,
-                           CuriosClientPayloadHandler.getInstance()::handle);
-    registrar.playToClient(SPacketBreak.TYPE, SPacketBreak.STREAM_CODEC,
-        CuriosClientPayloadHandler.getInstance()::handle);
-    registrar.playToClient(SPacketPage.TYPE, SPacketPage.STREAM_CODEC,
-        CuriosClientPayloadHandler.getInstance()::handle);
-    registrar.playToClient(SPacketQuickMove.TYPE, SPacketQuickMove.STREAM_CODEC,
-        CuriosClientPayloadHandler.getInstance()::handle);
+    PayloadTypeRegistry.clientboundPlay()
+        .register(SPacketSyncStack.TYPE, SPacketSyncStack.STREAM_CODEC);
+    PayloadTypeRegistry.clientboundPlay()
+        .register(SPacketGrabbedItem.TYPE, SPacketGrabbedItem.STREAM_CODEC);
+    PayloadTypeRegistry.clientboundPlay()
+        .register(SPacketSyncCurios.TYPE, SPacketSyncCurios.STREAM_CODEC);
+    PayloadTypeRegistry.clientboundPlay()
+        .register(SPacketSyncData.TYPE, SPacketSyncData.STREAM_CODEC);
+    PayloadTypeRegistry.clientboundPlay()
+        .register(SPacketSyncModifiers.TYPE, SPacketSyncModifiers.STREAM_CODEC);
+    PayloadTypeRegistry.clientboundPlay()
+        .register(SPacketSyncRender.TYPE, SPacketSyncRender.STREAM_CODEC);
+    PayloadTypeRegistry.clientboundPlay()
+        .register(SPacketSyncActiveState.TYPE, SPacketSyncActiveState.STREAM_CODEC);
+    PayloadTypeRegistry.clientboundPlay().register(SPacketBreak.TYPE, SPacketBreak.STREAM_CODEC);
+    PayloadTypeRegistry.clientboundPlay().register(SPacketPage.TYPE, SPacketPage.STREAM_CODEC);
+    PayloadTypeRegistry.clientboundPlay()
+        .register(SPacketQuickMove.TYPE, SPacketQuickMove.STREAM_CODEC);
+    PayloadTypeRegistry.clientboundPlay()
+        .register(SPacketSyncConfig.TYPE, SPacketSyncConfig.STREAM_CODEC);
+
+    //Client Packets
+    CuriosServerPayloadHandler handler = CuriosServerPayloadHandler.getInstance();
+    ServerPlayNetworking.registerGlobalReceiver(CPacketDestroy.TYPE, handler::handleDestroyPacket);
+    ServerPlayNetworking.registerGlobalReceiver(CPacketOpenCurios.TYPE, handler::handleOpenCurios);
+    ServerPlayNetworking.registerGlobalReceiver(CPacketOpenVanilla.TYPE,
+                                                handler::handleOpenVanilla);
+    ServerPlayNetworking.registerGlobalReceiver(CPacketPage.TYPE, handler::handlePage);
+    ServerPlayNetworking.registerGlobalReceiver(CPacketToggleRender.TYPE,
+                                                handler::handlerToggleRender);
+    ServerPlayNetworking.registerGlobalReceiver(CPacketToggleCosmetics.TYPE,
+                                                handler::handlerToggleCosmetics);
   }
 }

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2024 C4
+ * Modified for the Fabric port by uParis, 2026
  *
  * This file is part of Curios, a mod made for Minecraft.
  *
@@ -25,11 +26,11 @@ import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import java.util.List;
 import java.util.Optional;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceCondition;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
-import net.neoforged.neoforge.common.conditions.ICondition;
 import org.jetbrains.annotations.ApiStatus;
 import top.theillusivec4.curios.api.CuriosSlotTypes;
 import top.theillusivec4.curios.api.internal.CuriosServices;
@@ -59,7 +60,7 @@ public interface IEntitiesData {
 
   IEntitiesData addSlots(ISlotData... slotData);
 
-  IEntitiesData addCondition(ICondition condition);
+  IEntitiesData addCondition(ResourceCondition condition);
 
   @ApiStatus.Internal
   IEntitiesData.Entry build();
@@ -77,7 +78,7 @@ public interface IEntitiesData {
 
     List<Either<String, IEntitySlotEntry>> slots();
 
-    List<ICondition> conditions();
+    List<ResourceCondition> conditions();
   }
 
   interface IEntitySlotEntry {
