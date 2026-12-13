@@ -97,7 +97,8 @@ dependencies {
     // Optional recipe viewer integrations, compiled against and never bundled.
     compileOnly("mezz.jei:jei-${minecraft_version}-fabric-api:${jei_version}") { transitive = false }
     compileOnly("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}") { transitive = false }
-    compileOnly("me.shedaniel:RoughlyEnoughItems-api-fabric:${rei_version}") { transitive = false }
+    // REI: commented out like in the original, whose REI plugin is commented out for this version.
+//    compileOnly("me.shedaniel:RoughlyEnoughItems-api-fabric:${rei_version}") { transitive = false }
 
     // The test mod compiles against the main source set.
     testImplementation sourceSets.main.output
