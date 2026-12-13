@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/) a
 to [Semantic Versioning](http://semver.org/spec/v2.0.0.html). Prior to version 5.2.0, this projected
 used [Forge Recommended Versioning](https://mcforge.readthedocs.io/en/latest/conventions/versioning/).
 
-## [16.0.0+26.2-fabric.1] - Unreleased
+## [16.0.0+26.2-fabric.1] - 2026.12.13
 
 Unofficial native Fabric port of Curios 16.0.0+26.2 (see PORTING.md).
 

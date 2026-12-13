@@ -1,1 +1,8 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Supported version
+    url: https://github.com/uParis/Curios#supported-versions
+    about: This repository is the unofficial Fabric port for Minecraft 26.2. Issues with other Minecraft versions or loaders belong to the original project.
+  - name: New features and new mod integrations
+    url: https://github.com/uParis/Curios#original-project-credits
+    about: This port follows the original API and adds no features or integrations of its own; such requests belong to the original project. A problem caused by the port (it works with the NeoForge version) is a bug, use the bug report.

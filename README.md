@@ -5,13 +5,24 @@
 > It is not affiliated with or endorsed by the original author. Please report problems of this port
 > here, not on the original issue tracker.
 
-The port starts from the official Curios repository (branch `26.2`, version 16.0.0+26.2) and keeps
-its full Git history. It runs natively on Fabric Loader and Fabric API: no Trinkets, no Accessories,
+The port starts from the official Curios repository (branch `26.2`, version 16.0.0+26.2), imported
+as a single snapshot commit; the original history and its authors stay in the
+[official repository](https://github.com/TheIllusiveC4/Curios). It runs natively on Fabric Loader and Fabric API: no Trinkets, no Accessories,
 no NeoForge compatibility layer. The mod id (`curios`), the Java packages, the public API, the slot
 system, the data pack formats, the configuration keys, the GUI and the textures are those of the
 original, so resource packs and data packs made for Curios keep working.
 
 What changed for Fabric, and every known limitation, is listed in [PORTING.md](PORTING.md).
+
+## Supported versions
+
+| Minecraft | Loader | Status |
+| --- | --- | --- |
+| 26.2 | Fabric | Supported |
+
+Other Minecraft versions and loaders are not supported by this port. The NeoForge versions, and
+the Forge and Fabric versions of older Minecraft releases, come from the
+[original project](https://github.com/TheIllusiveC4/Curios).
 
 ## Overview
 
@@ -82,8 +93,9 @@ release jar). Run `./gradlew runTestDatagen` once before them: it writes the tes
 
 ### Depending on this port
 
-No Maven repository is published yet. Until then, build the jars and depend on them locally, for
-example with `./gradlew publishToMavenLocal` or a file dependency (Minecraft 26.2 is not
+No Maven repository is published. Download the mod jar and the `-api.jar` from the
+[releases](https://github.com/uParis/Curios/releases) (or build them), and depend on them locally,
+for example with `./gradlew publishToMavenLocal` or a file dependency (Minecraft 26.2 is not
 obfuscated, so no remapping is involved):
 
 ```
@@ -100,6 +112,16 @@ against a real dedicated server, with the release jar, Fabric API and the test m
 the checks). An `extra` mode adds the vanilla hooks (Fortune, Looting, block XP, Mending, Piglins,
 Endermen, powder snow), the cosmetic, page and render buttons, JEI and Legendary Tabs. See the
 header of the script for its requirements.
+
+## Differences from the NeoForge version
+
+The slot system, the API, the data pack formats, the configuration keys, the GUI and the textures
+are those of the original. The differences come from the loader: Fabric API lookups instead of
+capabilities, Fabric events instead of NeoForge events, `fabric:load_conditions` instead of
+`neoforge:conditions`, configuration files read at startup instead of watched, no
+`GatherSkippedAttributeTooltipsEvent`. The REI integration stays inactive, as in the original 26.2.
+The complete list, the fixes made while porting and the in-game test coverage are in
+[PORTING.md](PORTING.md) and in the [changelog](CHANGELOG.md).
 
 ## Fabric Port Contributors
 

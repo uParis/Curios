@@ -4,7 +4,7 @@ to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 This is a copy of the changelog for the most recent version. For the full version history,
 go [here](https://github.com/uParis/Curios/blob/26.2/CHANGELOG.md).
 
-## [16.0.0+26.2-fabric.1] - Unreleased
+## [16.0.0+26.2-fabric.1] - 2026.12.13
 
 Unofficial native Fabric port of Curios 16.0.0+26.2 (see PORTING.md).
 
