@@ -20,11 +20,15 @@ Unofficial native Fabric port of Curios 16.0.0+26.2 (see PORTING.md).
 ### Changed
 - Key mapping category registered as `curios:general` (lang key `key.category.curios.general`),
   as in the original after 16.0.0
+- JEI plugin registered through the Fabric `jei_mod_plugin` entrypoint; the REI plugin stays
+  inactive, as in the original 26.2 sources where it is commented out
 
 ### Fixed
-- Upstream fixes made after 16.0.0, cherry-picked: copied stack in `SPacketSyncStack`, slot
-  modifiers persisting upon reload, reload command populating slot data (#659), NPE crash on drops
-  (#663), crafting grid item loss when switching menus (#665)
+- Upstream fixes made after 16.0.0, backported with their authors credited in PORTING.md: copied
+  stack in `SPacketSyncStack`, slot modifiers persisting upon reload, reload command populating
+  slot data (#659), NPE crash on drops (#663), crafting grid item loss when switching menus (#665)
+- Slot types without an icon showing the missing texture: the generic icon is the existing
+  `curios:slot/empty_curio_slot` sprite, backported from the original Minecraft 26.4 update (C4)
 - Slot size changes (slot modifiers, `/curios add`) ignored for entities without saved Curios data
   until the next data pack sync
 - Ender Man anger check caching the wrong value

@@ -21,7 +21,13 @@ later).
   * `e35ae486` Fix crafting grid item loss when switching menus, closes #665 (C4)
   * `6cf6d5e8` Fix key category localization (C4), applied within the port: the category is
     registered as `curios:general`, lang key `key.category.curios.general`.
-* Not taken: `cee551ce` (Minecraft 26.3 only) and the later Minecraft 26.3 and 26.4 updates.
+* Generic slot icon, backported in its own commit from the original Minecraft 26.4 update
+  (`0590efa31800927a29afe7932ef457a5e627d095`, C4, 2026-12-08): `ISlotType.GENERIC_ICON`, used by
+  slot types without an icon, was `curios:textures/gui/generic_icon.png`, a texture that does not
+  exist and is not a GUI sprite, so their empty slot showed the missing texture in the original
+  26.2. It is now the existing sprite `curios:slot/empty_curio_slot`, as in the original 26.4. Only
+  that line is taken; no texture is added or changed.
+* Not taken: `cee551ce` (Minecraft 26.3 only) and the rest of the Minecraft 26.3 and 26.4 updates.
 
 ## Toolchain
 
@@ -97,12 +103,6 @@ Night Config (TOML) is bundled in the jar (jar-in-jar).
 
 ## Kept as in the original
 
-* Slot types without an icon use `ISlotType.GENERIC_ICON` (`curios:textures/gui/generic_icon.png`
-  in the 26.2 sources). No such texture exists and the slot icons are drawn as sprites of the GUI
-  atlas, so their empty slot shows the missing texture, exactly like the original 26.2. The
-  built-in slot types all have icons; only data pack slots without `icon` are concerned (the test
-  mod has some). The original fixed this later, for Minecraft 26.4 (upstream commit `0590efa3`,
-  `GENERIC_ICON` becomes the existing sprite `curios:slot/empty_curio_slot`); not applied here.
 * No in-game configuration screen: the original registers no `IConfigScreenFactory`, and NeoForge
   only shows a configuration screen for mods that register one.
 * Right click equipping puts the item in the first valid slot in slot order, which may be a
