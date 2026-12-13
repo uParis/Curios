@@ -8,16 +8,20 @@ later).
 
 ## Base
 
-* Official repository, branch `26.2`, history kept.
-* Upstream fixes made after 16.0.0 on the `26.x` line, cherry-picked with their original authors:
-  * `9bcec38d` Copy ItemStack in SPacketSyncStack to fix async-serialization desync (Lynn Pye)
-  * `33815009` Fix slot modifiers not persisting upon reload (C4)
-  * `bc780417` Fix reload command failing to populate slot data, closes #659 (C4)
-  * `fee51728` Fix NPE crash on drops, closes #663 (C4)
-  * `12a6a1a6` Fix crafting grid item loss when switching menus, closes #665 (C4)
-  * `6cf6d5e8` (key mapping category) applied by hand: the category is registered as
-    `curios:general`, lang key `key.category.curios.general`.
-* Not taken: `cee551ce` (Minecraft 26.3 only).
+* Official repository <https://github.com/TheIllusiveC4/Curios>, branch `26.2`, commit
+  `8c2110ce57619887342e0a2c6bb99013945ee8d4`, version 16.0.0+26.2. It is imported as one snapshot
+  commit, the first commit of this repository; the original history, with all its authors, stays
+  in the official repository.
+* Fixes made after 16.0.0 on the official `26.x` branch, backported in one commit right after the
+  import. They are the work of their original authors:
+  * `0f53bed5` Copy ItemStack in SPacketSyncStack to fix async-serialization desync (Lynn Pye)
+  * `0e573319` Fix slot modifiers not persisting upon reload (C4)
+  * `a0e8a46d` Fix reload command failing to populate slot data, closes #659 (C4)
+  * `79325894` Fix NPE crash on drops, closes #663 (C4)
+  * `e35ae486` Fix crafting grid item loss when switching menus, closes #665 (C4)
+  * `6cf6d5e8` Fix key category localization (C4), applied within the port: the category is
+    registered as `curios:general`, lang key `key.category.curios.general`.
+* Not taken: `cee551ce` (Minecraft 26.3 only) and the later Minecraft 26.3 and 26.4 updates.
 
 ## Toolchain
 
@@ -76,7 +80,7 @@ Night Config (TOML) is bundled in the jar (jar-in-jar).
 * Ender Man anger check: the original cached the result of the curio check and then overwrote the
   cache; the port stores the computed value.
 * Slot handlers built from the slot data are marked as loaded (`CurioInventory`). Since upstream
-  commit `33815009` only handlers that replace saved data were, so for an entity with no saved
+  commit `0e573319` only handlers that replace saved data were, so for an entity with no saved
   Curios data (a new player, a new mob, after `/curios reset`) every size change (slot modifiers
   of equipped items, `/curios add`) was ignored until the next data pack sync. Found by the
   in-game tests.
@@ -93,18 +97,22 @@ Night Config (TOML) is bundled in the jar (jar-in-jar).
 
 ## Kept as in the original
 
-* Slot types without an icon use `ISlotType.GENERIC_ICON` (`curios:textures/gui/generic_icon.png`),
-  which is not a GUI sprite, so their empty slot shows the missing texture, exactly like the
-  original. The built-in slot types all have icons; only data pack slots without `icon` are
-  concerned (the test mod has some).
+* Slot types without an icon use `ISlotType.GENERIC_ICON` (`curios:textures/gui/generic_icon.png`
+  in the 26.2 sources). No such texture exists and the slot icons are drawn as sprites of the GUI
+  atlas, so their empty slot shows the missing texture, exactly like the original 26.2. The
+  built-in slot types all have icons; only data pack slots without `icon` are concerned (the test
+  mod has some). The original fixed this later, for Minecraft 26.4 (upstream commit `0590efa3`,
+  `GENERIC_ICON` becomes the existing sprite `curios:slot/empty_curio_slot`); not applied here.
+* No in-game configuration screen: the original registers no `IConfigScreenFactory`, and NeoForge
+  only shows a configuration screen for mods that register one.
 * Right click equipping puts the item in the first valid slot in slot order, which may be a
   generic slot such as `curio` rather than the item's own slot type.
 
 ## Limitations
 
-* **Configuration files are not watched.** Edits to the TOML files take effect on the next start
-  (common, client) or the next server start (server). There is no in-game configuration screen
-  (NeoForge provides one automatically).
+* **Configuration files are not watched.** NeoForge reloads a configuration file when it changes
+  on disk. Here, edits take effect at the next game start (common, client) or the next server
+  start (server file, sent to each player when they join).
 * **`neoforge:conditions` is not read.** Data packs written for the NeoForge version need
   `fabric:load_conditions` instead.
 * **`GatherSkippedAttributeTooltipsEvent` does not exist on Fabric.** The curio attribute section

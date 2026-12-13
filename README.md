@@ -97,15 +97,27 @@ dependencies {
 
 `tools/ingame-test/run_ingame_test.py` runs scripted checks in a real client (singleplayer) and
 against a real dedicated server, with the release jar, Fabric API and the test mod (which carries
-the checks). See the header of the script for its requirements.
+the checks). An `extra` mode adds the vanilla hooks (Fortune, Looting, block XP, Mending, Piglins,
+Endermen, powder snow), the cosmetic, page and render buttons, JEI and Legendary Tabs. See the
+header of the script for its requirements.
 
-## Credits and license
+## Fabric Port Contributors
 
-* Curios API: C4 (TheIllusiveC4) and the
-  [Curios contributors](https://github.com/TheIllusiveC4/Curios/graphs/contributors).
-* Fabric port: uParis.
+* **uParis**: author and maintainer of the Fabric port, that is every commit after the first two
+  (the import of the original sources and the backport of upstream fixes, see
+  [PORTING.md](PORTING.md#base)).
+
+## Original Project Credits
+
+* **Curios API** is created and maintained by **C4 (TheIllusiveC4)** with the
+  [Curios contributors](https://github.com/TheIllusiveC4/Curios/graphs/contributors). Original
+  repository and full history: <https://github.com/TheIllusiveC4/Curios>.
+* The upstream fixes backported from the official `26.x` branch are the work of their authors
+  (C4, Lynn Pye), listed with their upstream commits in [PORTING.md](PORTING.md#base).
+
+## License
 
 Curios is licensed under the GNU Lesser General Public License, version 3 or later
 ([COPYING.LESSER](COPYING.LESSER), [COPYING](COPYING)). The port is distributed under the same
 license; the changes it makes to the original are described in [PORTING.md](PORTING.md) and in the
-Git history.
+commits after the first two.
