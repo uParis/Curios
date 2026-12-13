@@ -1,6 +1,6 @@
 """In-game checks of the Curios Fabric port in a real Minecraft 26.2 client (Windows).
 
-Usage: python run_ingame_test.py <work folder> <output folder> [singleplayer|server|all]
+Usage: python run_ingame_test.py <work folder> <output folder> [singleplayer|server|all|extra]
 
 - Build first: gradlew runTestDatagen (test mod data), then gradlew build testModJar (Curios jar in build/libs, test mod jar in build/testmod).
 - The work folder becomes an isolated game folder: mods/ holds Fabric API, the Curios release jar
@@ -9,6 +9,10 @@ Usage: python run_ingame_test.py <work folder> <output folder> [singleplayer|ser
   (CURIOSTEST_META, default %APPDATA%/ModrinthApp/meta) with a "26.2-<loader>" Fabric version.
 - "server" mode also starts a dedicated server (<work folder>/server, same three jars, offline,
   port 25599) from the Minecraft 26.2 server jar Loom extracted (CURIOSTEST_SERVER_JAR).
+- "extra" mode (own work folder): vanilla hooks (Fortune, Looting, XP, Mending, Piglins,
+  Endermen, powder snow), cosmetic, page and render buttons, JEI and Legendary Tabs. The jars of
+  CURIOSTEST_EXTRA_MODS (a folder: JEI, Legendary Tabs) are added, maxSlotsPerPage is 8, and two
+  test data packs are written to <output>/packs (cosmetic ring slots, Legendary Tabs tab JSON).
 - Hidden game window, no console window, master volume 0. Results: <output>/results-<mode>.txt,
   screenshots, client and server logs.
 """
@@ -120,16 +124,64 @@ os.makedirs(natives, exist_ok=True)
 os.makedirs(OUT, exist_ok=True)
 
 
-def install_mods(game_dir):
+def install_mods(game_dir, extra=False):
     mods = os.path.join(game_dir, "mods")
     shutil.rmtree(mods, ignore_errors=True)
     os.makedirs(mods)
-    for jar in MODS:
+    jars = list(MODS)
+    if extra:
+        folder = os.environ.get("CURIOSTEST_EXTRA_MODS")
+        if not folder:
+            sys.exit("extra mode needs CURIOSTEST_EXTRA_MODS (folder with the JEI and Legendary Tabs jars)")
+        jars += sorted(glob.glob(os.path.join(folder, "*.jar")))
+    for jar in jars:
         shutil.copy2(jar, mods)
 
 
+# Test data packs of the extra mode, installed in the world by the driver.
+PACKS = {
+    "curiostest_extra": {
+        "data/curiostest_extra/curios/slots/ring.json": {"add_cosmetic": True},
+    },
+    # Legendary Tabs: declares the Curios screen so the tabs are placed on it (disabled tab:
+    # it adds no tab of its own).
+    "lt_curios_screen": {
+        "data/modpack/tabs/curios_screen.json": {
+            "id": "curios_screen",
+            "enabled": False,
+            "icon": {"type": "texture", "texture": "legendarytabs:textures/gui/inventory.png", "u": 0, "v": 0},
+            "screen_open_action": {"type": "key_press", "key_binding": "key.curios.open.desc",
+                                   "close_screen_first": True},
+            "tooltip": "key.curios.open.desc",
+            "required_mods": ["curios"],
+            "screen_sizes": {
+                "top.theillusivec4.curios.client.screen.CuriosScreen": {"width": 176, "height": 166, "priority": 10},
+            },
+        },
+    },
+}
+
+
+def write_packs(folder):
+    for name, files in PACKS.items():
+        root = os.path.join(folder, name)
+        shutil.rmtree(root, ignore_errors=True)
+        files = dict(files)
+        files["pack.mcmeta"] = {"pack": {"description": name, "min_format": 107, "max_format": 107}}
+        for path, content in files.items():
+            full = os.path.join(root, path.replace("/", os.sep))
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w", encoding="utf-8") as f:
+                json.dump(content, f, indent=2)
+
+
 def run_client(mode):
-    install_mods(WORK)
+    install_mods(WORK, mode == "extra")
+    if mode == "extra":
+        os.makedirs(os.path.join(WORK, "defaultconfigs"), exist_ok=True)
+        with open(os.path.join(WORK, "defaultconfigs", "curios-server.toml"), "w", encoding="utf-8") as f:
+            f.write("[menu]\nmaxSlotsPerPage = 8\n")
+        write_packs(os.path.join(OUT, "packs"))
     jvm = [
         "-Xmx2G", "-XX:ActiveProcessorCount=2",
         "--sun-misc-unsafe-memory-access=allow",
@@ -146,6 +198,7 @@ def run_client(mode):
         "-Dcuriostest.mode=" + mode,
         "-Dcuriostest.server=localhost:" + str(PORT),
         "-Dcuriostest.out=" + OUT,
+        "-Dcuriostest.packs=" + os.path.join(OUT, "packs"),
         "-cp", os.pathsep.join(libraries + [os.path.join(META, "versions", VERSION, VERSION + ".jar")]),
     ]
     game = [
@@ -232,3 +285,5 @@ if MODE in ("singleplayer", "all"):
     run_client("singleplayer")
 if MODE in ("server", "all"):
     run_server_and_client()
+if MODE == "extra":
+    run_client("extra")

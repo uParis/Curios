@@ -24,10 +24,15 @@ import com.mojang.blaze3d.platform.InputConstants;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -39,6 +44,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -59,22 +65,32 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.TriState;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntitySpawnRequest;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.piglin.PiglinAi;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
@@ -82,22 +98,35 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.PowderSnowBlock;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 import top.theillusivec4.curios.api.CuriosApi;
+import top.theillusivec4.curios.api.CuriosCapability;
 import top.theillusivec4.curios.api.SlotResult;
 import top.theillusivec4.curios.api.event.CurioCanEquipEvent;
 import top.theillusivec4.curios.api.event.CurioChangeEvent;
 import top.theillusivec4.curios.api.event.CuriosEvents;
 import top.theillusivec4.curios.api.event.SlotModifiersUpdatedEvent;
+import top.theillusivec4.curios.api.type.capability.ICurio;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
 import top.theillusivec4.curios.client.screen.CuriosScreen;
+import top.theillusivec4.curios.client.screen.button.CosmeticButton;
+import top.theillusivec4.curios.client.screen.button.PageButton;
+import top.theillusivec4.curios.client.screen.button.RenderButton;
+import top.theillusivec4.curios.common.integration.CuriosExclusionAreas;
 import top.theillusivec4.curios.common.inventory.CurioSlot;
+import top.theillusivec4.curios.common.inventory.container.CuriosMenu;
 import top.theillusivec4.curios.config.CuriosConfig;
 import top.theillusivec4.curiostest.ingame.mixin.KeyboardInvoker;
 
@@ -114,6 +143,8 @@ public class InGameTest implements ClientModInitializer {
 
   private static final String MODE = System.getProperty("curiostest.mode", "singleplayer");
   private static final boolean SERVER_MODE = MODE.equals("server");
+  private static final boolean EXTRA_MODE = MODE.equals("extra");
+  private static final AtomicInteger XP_BEFORE = new AtomicInteger();
   private static final Identifier ARMOR_BONUS =
       Identifier.fromNamespaceAndPath("curiostest", "armor_bonus");
 
@@ -154,6 +185,16 @@ public class InGameTest implements ClientModInitializer {
     } catch (IOException e) {
       throw new RuntimeException(e);
     }
+    if (EXTRA_MODE) {
+      // Leather boots as a curio, the way a third-party mod would declare one: the default
+      // ICurio#canWalkOnPowderedSnow then applies to them.
+      CuriosCapability.ITEM.registerForItems((stack, ctx) -> new ICurio() {
+        @Override
+        public ItemStack getStack() {
+          return stack;
+        }
+      }, Items.LEATHER_BOOTS);
+    }
     CurioChangeEvent.EVENT.register(evt -> CHANGE_EVENTS.incrementAndGet());
     SlotModifiersUpdatedEvent.EVENT.register(evt -> SLOT_MODIFIER_EVENTS.incrementAndGet());
     // A listener in the lowest phase runs after one in the highest phase.
@@ -187,6 +228,8 @@ public class InGameTest implements ClientModInitializer {
 
       if (SERVER_MODE) {
         buildServerScript();
+      } else if (EXTRA_MODE) {
+        buildExtraScript();
       } else {
         buildSingleplayerScript();
       }
@@ -490,6 +533,532 @@ public class InGameTest implements ClientModInitializer {
     waitTicks(10);
     run(mc -> mc.disconnectFromWorld(Component.literal("test")));
     finish();
+  }
+
+  // ------------------------------------------------------------------
+  // Extra script: vanilla hooks, GUI buttons, JEI and Legendary Tabs
+  // ------------------------------------------------------------------
+
+  private void buildExtraScript() {
+    waitTitle();
+    check("mods loaded: Curios, test mod, Legendary Tabs, JEI", () -> {
+      FabricLoader loader = FabricLoader.getInstance();
+      return loader.isModLoaded("curios") && loader.isModLoaded("curiostest")
+             && loader.isModLoaded("legendarytabs") && loader.isModLoaded("jei");
+    });
+    run(this::openWorld);
+    waitInWorld();
+    installPack("curiostest_extra");
+    command("reload");
+    waitTicks(80);
+    command("clear @s");
+    command("curios clear @s");
+    waitTicks(10);
+    check("test data pack: the ring slot type has cosmetic slots", () -> {
+      ICurioStacksHandler ring = curios(Minecraft.getInstance().player).get("ring");
+      return ring != null && ring.hasCosmetic();
+    });
+
+    // Vanilla behaviours hooked by Curios, without a curio, then with the test ring
+    // (its ICurio: piglins neutral, ender mask, fortune 3, looting 3)
+    serverCheck("no curio: piglins are not neutral", sp ->
+        !PiglinAi.isWearingSafeArmor(sp) ? null : "neutral");
+    serverCheck("no curio: an Enderman notices the stare", sp ->
+        staredBy(sp) ? null : "not stared at");
+    serverCheck("no curio: cannot walk on powder snow", sp ->
+        !PowderSnowBlock.canEntityWalkOnPowderSnow(sp) ? null : "can walk");
+    serverCheck("no curio: each coal ore drops 1 coal and 0 to 2 XP", sp -> {
+      int[][] ores = mineCoal(sp, 30);
+      return range(ores, 0, 1, 1) && range(ores, 1, 0, 2) ? null : describe(ores);
+    });
+    serverCheck("no curio: each cow drops 1 to 3 beef", sp -> {
+      int[] cows = killCows(sp, 15);
+      return range(cows, 1, 3) ? null : Arrays.toString(cows);
+    });
+    command("curios replace ring 0 @s with curiostest:ring");
+    waitTicks(20);
+    serverCheck("ring: piglins are neutral (makesPiglinsNeutral)", sp ->
+        PiglinAi.isWearingSafeArmor(sp) ? null : "not neutral");
+    serverCheck("ring: an Enderman ignores the stare (isEnderMask)", sp ->
+        !staredBy(sp) ? null : "stared at");
+    serverCheck("ring: Fortune 3 on coal ore (1 to 4 coal, more than 1 at least once)", sp -> {
+      int[][] ores = mineCoal(sp, 30);
+      return range(ores, 0, 1, 4) && max(ores, 0) > 1 ? null : describe(ores);
+    });
+    serverCheck("ring: block XP +3 whenever the ore drops XP (0, 4 or 5 per ore)", sp -> {
+      int[][] ores = mineCoal(sp, 30);
+      boolean ok = max(ores, 1) >= 4;
+
+      for (int[] ore : ores) {
+        ok &= ore[1] == 0 || ore[1] == 4 || ore[1] == 5;
+      }
+      return ok ? null : describe(ores);
+    });
+    serverCheck("ring: Looting 3 on cows (1 to 6 beef, more than 3 at least once)", sp -> {
+      int[] cows = killCows(sp, 15);
+      return range(cows, 1, 6) && Arrays.stream(cows).max().orElse(0) > 3 ? null
+             : Arrays.toString(cows);
+    });
+    command("curios replace hands 0 @s with curiostest:knuckles");
+    waitTicks(20);
+    serverCheck("ring + knuckles: Looting 13 on cows (more than 6 beef at least once)", sp -> {
+      int[] cows = killCows(sp, 15);
+      return range(cows, 1, 16) && Arrays.stream(cows).max().orElse(0) > 6 ? null
+             : Arrays.toString(cows);
+    });
+    command("curios replace feet 0 @s with minecraft:leather_boots");
+    waitTicks(10);
+    serverCheck("leather boots in the feet curio slot: can walk on powder snow", sp ->
+        PowderSnowBlock.canEntityWalkOnPowderSnow(sp) ? null : "cannot walk");
+
+    // Mending of a curio by XP orbs
+    serverCheck("crown with Mending and 200 damage in head 0, XP orb of 10 spawned", sp -> {
+      ItemStack crown = stack("curiostest:crown");
+      crown.enchant(sp.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
+                        .getOrThrow(Enchantments.MENDING), 1);
+      crown.setDamageValue(200);
+      CuriosApi.getCuriosInventory(sp).ifPresent(inv -> inv.setEquippedCurio("head", 0, crown));
+      XP_BEFORE.set(sp.totalExperience);
+      sp.level().addFreshEntity(new ExperienceOrb(sp.level(), sp.getX(), sp.getY() + 0.5,
+                                                  sp.getZ(), 10));
+      return null;
+    });
+    waitTicks(60);
+    serverCheck("the orb mends the curio (10 XP repair 20 damage) and gives no XP", sp -> {
+      int damage = curioStack(sp, "head", 0).getDamageValue();
+      return damage <= 186 && sp.totalExperience == XP_BEFORE.get() ? null
+             : "damage " + damage + ", xp " + XP_BEFORE.get() + " -> " + sp.totalExperience;
+    });
+
+    // Render toggle button
+    command("curios clear @s");
+    command("curios replace head 0 @s with curiostest:crown");
+    waitTicks(20);
+    run(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+    waitTicks(20);
+    screenshot("30_render_on");
+    openCuriosScreen();
+    run(mc -> clickRenderButton(mc, "head", 0));
+    waitUntil("client: render of head 0 turned off by its button", 100,
+              mc -> !renderOn(mc.player, "head", 0));
+    serverCheck("server: render of head 0 off", sp ->
+        !renderOn(sp, "head", 0) ? null : "still on");
+    closeScreen();
+    waitTicks(20);
+    screenshot("31_render_off");
+    openCuriosScreen();
+    run(mc -> clickRenderButton(mc, "head", 0));
+    waitUntil("client: render of head 0 turned on again", 100,
+              mc -> renderOn(mc.player, "head", 0));
+    closeScreen();
+    run(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+
+    // Cosmetic button
+    command("curios clear @s");
+    waitTicks(10);
+    openCuriosScreen();
+    check("cosmetic button shown", () -> widget(CosmeticButton.class) != null);
+    run(mc -> clickWidget(mc, widget(CosmeticButton.class)));
+    waitUntil("client: cosmetic view", 100, mc -> mc.gui.screen() instanceof CuriosScreen screen
+                                                 && screen.getMenu().isViewingCosmetics);
+    serverCheck("server: cosmetic view", sp ->
+        sp.containerMenu instanceof CuriosMenu menu && menu.isViewingCosmetics ? null
+        : "functional view");
+    waitTicks(10);
+    // As in the original menu: slot types with cosmetic slots switch to them, the others stay.
+    check("the cosmetic view shows the cosmetic ring slot, other slot types unchanged", () -> {
+      List<CurioSlot> active = activeCurioSlots();
+      log("DETAIL " + active.stream().map(slot -> slot.getIdentifier() + " " + slot.getSlotIndex()
+          + (slot.isCosmetic() ? " cosmetic" : "")).toList());
+      return active.stream().anyMatch(slot -> slot.getIdentifier().equals("ring"))
+             && active.stream().allMatch(
+                 slot -> slot.isCosmetic() == slot.getIdentifier().equals("ring"));
+    });
+    screenshot("32_cosmetic_view");
+    serverCheck("ring placed in cosmetic ring slot 0", sp -> {
+      curios(sp).get("ring").getCosmeticStacks().setStackInSlot(0, stack("curiostest:ring"));
+      return null;
+    });
+    waitTicks(20);
+    check("client: cosmetic ring synced", () -> curios(Minecraft.getInstance().player)
+        .get("ring").getCosmeticStacks().getStackInSlot(0).is(item("curiostest:ring")));
+    serverCheck("server: a cosmetic ring gives no attribute modifier", sp ->
+        !hasModifier(sp, ARMOR_BONUS) ? null : "armor bonus applied");
+    run(mc -> clickWidget(mc, widget(CosmeticButton.class)));
+    waitUntil("client: back to the functional view", 100,
+              mc -> mc.gui.screen() instanceof CuriosScreen screen
+                    && !screen.getMenu().isViewingCosmetics);
+    closeScreen();
+    command("curios clear @s");
+
+    // Pages (maxSlotsPerPage 8 in this instance)
+    openCuriosScreen();
+    check("several pages with maxSlotsPerPage 8", () -> {
+      CuriosMenu menu = ((CuriosScreen) Minecraft.getInstance().gui.screen()).getMenu();
+      log("DETAIL " + menu.totalPages + " pages");
+      return menu.totalPages > 1;
+    });
+    List<String> firstPage = new ArrayList<>();
+    run(mc -> activeCurioSlots().forEach(
+        slot -> firstPage.add(slot.getIdentifier() + " " + slot.getSlotIndex())));
+    run(mc -> clickWidget(mc, pageButton(PageButton.Type.NEXT)));
+    waitUntil("client: page 2 after the next page button", 100,
+              mc -> mc.gui.screen() instanceof CuriosScreen screen
+                    && screen.getMenu().currentPage == 1);
+    serverCheck("server: page 2", sp ->
+        sp.containerMenu instanceof CuriosMenu menu && menu.currentPage == 1 ? null
+        : "not on page 2");
+    waitTicks(10);
+    check("page 2 shows other slots than page 1", () -> {
+      List<String> second = new ArrayList<>();
+      activeCurioSlots().forEach(
+          slot -> second.add(slot.getIdentifier() + " " + slot.getSlotIndex()));
+      log("DETAIL page 1 " + firstPage + ", page 2 " + second);
+      return !firstPage.isEmpty() && !second.isEmpty()
+             && second.stream().noneMatch(firstPage::contains);
+    });
+    screenshot("33_page_2");
+    run(mc -> clickWidget(mc, pageButton(PageButton.Type.PREVIOUS)));
+    waitUntil("client: page 1 after the previous page button", 100,
+              mc -> mc.gui.screen() instanceof CuriosScreen screen
+                    && screen.getMenu().currentPage == 0);
+    closeScreen();
+
+    // JEI: the Curios plugin gives JEI the areas of the slot panel
+    waitUntil("JEI runtime available", 2400, mc -> jeiRuntime() != null);
+    openCuriosScreen();
+    waitTicks(20);
+    check("JEI excludes the Curios panel areas (CuriosJeiPlugin)", () -> {
+      CuriosScreen screen = (CuriosScreen) Minecraft.getInstance().gui.screen();
+      List<String> expected = CuriosExclusionAreas.create(screen).stream()
+          .map(InGameTest::rect).toList();
+      List<String> jei = jeiExclusionAreas(screen);
+      log("DETAIL Curios areas " + expected + ", JEI areas " + jei);
+      return !expected.isEmpty() && jei.containsAll(expected);
+    });
+    screenshot("40_jei_curios_screen");
+    closeScreen();
+
+    // Legendary Tabs 2.0.1: inventory, Curios screen without and with a data pack tab JSON
+    key(GLFW.GLFW_KEY_E);
+    waitUntil("inventory opened", 200, mc -> mc.gui.screen() instanceof InventoryScreen);
+    waitTicks(10);
+    check("Legendary Tabs: tabs on the inventory screen", () -> {
+      log("DETAIL inventory tabs " + tabIds());
+      return !tabIds().isEmpty();
+    });
+    screenshot("41_lt_inventory");
+    closeScreen();
+    openCuriosScreen();
+    check("Legendary Tabs without a tab JSON: no tab on the Curios screen (reported issue)",
+          () -> {
+            log("DETAIL Curios screen tabs " + tabIds());
+            return tabIds().isEmpty();
+          });
+    screenshot("42_lt_curios_without_json");
+    closeScreen();
+    installPack("lt_curios_screen");
+    command("reload");
+    waitTicks(80);
+    openCuriosScreen();
+    check("Legendary Tabs with the data pack JSON: tabs on the Curios screen", () -> {
+      log("DETAIL Curios screen tabs " + tabIds());
+      return tabIds().contains("inventory");
+    });
+    screenshot("43_lt_curios_with_json");
+    run(mc -> clickWidget(mc, tabButton("inventory")));
+    waitUntil("Legendary Tabs inventory tab opens the inventory from the Curios screen", 200,
+              mc -> mc.gui.screen() instanceof InventoryScreen);
+    closeScreen();
+    finish();
+  }
+
+  private void openCuriosScreen() {
+    key(GLFW.GLFW_KEY_G);
+    waitUntil("Curios screen opened", 200, mc -> mc.gui.screen() instanceof CuriosScreen);
+    waitTicks(10);
+  }
+
+  private void installPack(String name) {
+    run(mc -> {
+      Path source = Path.of(System.getProperty("curiostest.packs")).resolve(name);
+      Path target = mc.getSingleplayerServer().getWorldPath(LevelResource.DATAPACK_DIR)
+          .resolve(name);
+      log("ACTION install data pack " + name);
+
+      try (Stream<Path> files = Files.walk(source)) {
+        for (Path file : files.toList()) {
+          Path copy = target.resolve(source.relativize(file).toString());
+
+          if (Files.isDirectory(file)) {
+            Files.createDirectories(copy);
+          } else {
+            Files.copy(file, copy, StandardCopyOption.REPLACE_EXISTING);
+          }
+        }
+      } catch (IOException e) {
+        fail("install data pack " + name + ": " + e);
+      }
+    });
+  }
+
+  /** Breaks coal ores one by one with an iron pickaxe: {coal, XP} per ore. */
+  private static int[][] mineCoal(ServerPlayer sp, int count) {
+    ServerLevel level = sp.level();
+    sp.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+    BlockPos base = sp.blockPosition().offset(12, 0, -3);
+    int[][] result = new int[count][2];
+
+    for (int i = 0; i < count; i++) {
+      BlockPos pos = base.offset(i % 6, 0, i / 6);
+      level.setBlock(pos, Blocks.COAL_ORE.defaultBlockState(), 3);
+      sp.gameMode.destroyBlock(pos);
+      AABB box = new AABB(pos).inflate(1.5);
+
+      for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, box)) {
+
+        if (entity.getItem().is(Items.COAL)) {
+          result[i][0] += entity.getItem().getCount();
+        }
+        entity.discard();
+      }
+
+      for (ExperienceOrb orb : level.getEntitiesOfClass(ExperienceOrb.class, box)) {
+        result[i][1] += orb.getValue() * orbCount(orb);
+        orb.discard();
+      }
+    }
+    sp.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+    return result;
+  }
+
+  /** Kills cows one by one as the player: beef dropped by each. */
+  private static int[] killCows(ServerPlayer sp, int count) {
+    ServerLevel level = sp.level();
+    BlockPos pos = sp.blockPosition().offset(-12, 0, 0);
+    int[] beef = new int[count];
+
+    for (int i = 0; i < count; i++) {
+      LivingEntity cow = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
+      cow.snapTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, 0, 0);
+      level.addFreshEntity(cow);
+      cow.hurtServer(level, sp.damageSources().playerAttack(sp), 1000.0F);
+      AABB box = new AABB(pos).inflate(2.5);
+
+      for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, box)) {
+
+        if (entity.getItem().is(Items.BEEF)) {
+          beef[i] += entity.getItem().getCount();
+        }
+        entity.discard();
+      }
+      level.getEntitiesOfClass(ExperienceOrb.class, box).forEach(ExperienceOrb::discard);
+      cow.discard();
+    }
+    return beef;
+  }
+
+  private static int orbCount(ExperienceOrb orb) {
+    try {
+      Field field = ExperienceOrb.class.getDeclaredField("count");
+      field.setAccessible(true);
+      return field.getInt(orb);
+    } catch (ReflectiveOperationException e) {
+      return 1;
+    }
+  }
+
+  /** EnderMan#isBeingStaredBy for an Enderman 6 blocks in front of the player's eyes. */
+  private static boolean staredBy(ServerPlayer sp) {
+    sp.setXRot(0.0F);
+    // Spawn checks ignored: the test world is peaceful.
+    EnderMan enderMan = EntityTypes.ENDERMAN.create(sp.level(),
+        new EntitySpawnRequest(EntitySpawnReason.COMMAND, true));
+    Vec3 eyes = sp.getEyePosition().add(sp.getViewVector(1.0F).scale(6.0));
+    enderMan.snapTo(eyes.x, eyes.y - enderMan.getEyeHeight(), eyes.z, 0, 0);
+
+    try {
+      Method method = EnderMan.class.getDeclaredMethod("isBeingStaredBy", Player.class);
+      method.setAccessible(true);
+      return (boolean) method.invoke(enderMan, sp);
+    } catch (ReflectiveOperationException e) {
+      throw new IllegalStateException(e);
+    } finally {
+      enderMan.discard();
+    }
+  }
+
+  private static boolean range(int[][] values, int column, int min, int max) {
+    return Arrays.stream(values).allMatch(row -> row[column] >= min && row[column] <= max);
+  }
+
+  private static boolean range(int[] values, int min, int max) {
+    return Arrays.stream(values).allMatch(value -> value >= min && value <= max);
+  }
+
+  private static int max(int[][] values, int column) {
+    return Arrays.stream(values).mapToInt(row -> row[column]).max().orElse(0);
+  }
+
+  private static String describe(int[][] values) {
+    return Arrays.stream(values).map(Arrays::toString).toList().toString();
+  }
+
+  private static boolean renderOn(LivingEntity entity, String id, int index) {
+    ICurioStacksHandler handler = curios(entity).get(id);
+    return handler != null && handler.getRenders().get(index);
+  }
+
+  private void clickRenderButton(Minecraft mc, String id, int index) {
+    CuriosScreen screen = (CuriosScreen) mc.gui.screen();
+    Slot slot = curioSlot(mc, id, index);
+
+    if (slot == null || !slot.isActive()) {
+      fail("no visible slot " + id + " " + index);
+      return;
+    }
+    int x = screen.leftPos + slot.x + 12;
+    int y = screen.topPos + slot.y - 1;
+
+    for (GuiEventListener child : screen.children()) {
+
+      if (child instanceof RenderButton button && button.getX() == x && button.getY() == y) {
+        clickWidget(mc, button);
+        return;
+      }
+    }
+    fail("no render button for " + id + " " + index);
+  }
+
+  private static void clickWidget(Minecraft mc, AbstractWidget widget) {
+
+    if (widget != null) {
+      click(mc, mc.gui.screen(), widget.getX() + widget.getWidth() / 2.0,
+            widget.getY() + widget.getHeight() / 2.0);
+    }
+  }
+
+  private static AbstractWidget widget(Class<? extends AbstractWidget> type) {
+    Screen screen = Minecraft.getInstance().gui.screen();
+
+    if (screen != null) {
+
+      for (GuiEventListener child : screen.children()) {
+
+        if (type.isInstance(child)) {
+          return (AbstractWidget) child;
+        }
+      }
+    }
+    return null;
+  }
+
+  private static AbstractWidget pageButton(PageButton.Type type) {
+    Screen screen = Minecraft.getInstance().gui.screen();
+
+    for (GuiEventListener child : screen.children()) {
+
+      if (child instanceof PageButton button) {
+
+        try {
+          Field field = PageButton.class.getDeclaredField("type");
+          field.setAccessible(true);
+
+          if (field.get(button) == type) {
+            return button;
+          }
+        } catch (ReflectiveOperationException e) {
+          return null;
+        }
+      }
+    }
+    return null;
+  }
+
+  private static List<CurioSlot> activeCurioSlots() {
+    List<CurioSlot> result = new ArrayList<>();
+
+    if (Minecraft.getInstance().gui.screen() instanceof CuriosScreen screen) {
+
+      for (Slot slot : screen.getMenu().slots) {
+
+        if (slot instanceof CurioSlot curioSlot && slot.isActive()) {
+          result.add(curioSlot);
+        }
+      }
+    }
+    return result;
+  }
+
+  private static Object jeiRuntime() {
+    try {
+      Optional<?> runtime = (Optional<?>) Class.forName("mezz.jei.common.Internal")
+          .getMethod("getOptionalJeiRuntime").invoke(null);
+      return runtime.orElse(null);
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      return null;
+    }
+  }
+
+  private static List<String> jeiExclusionAreas(Screen screen) {
+    try {
+      Object runtime = jeiRuntime();
+      Object helper = Class.forName("mezz.jei.api.runtime.IJeiRuntime")
+          .getMethod("getScreenHelper").invoke(runtime);
+      Stream<?> areas = (Stream<?>) Class.forName("mezz.jei.api.runtime.IScreenHelper")
+          .getMethod("getGuiExclusionAreas", Screen.class).invoke(helper, screen);
+      return areas.map(area -> rect((Rect2i) area)).toList();
+    } catch (ReflectiveOperationException e) {
+      return List.of("error " + e);
+    }
+  }
+
+  private static String rect(Rect2i rect) {
+    return rect.getX() + "," + rect.getY() + " " + rect.getWidth() + "x" + rect.getHeight();
+  }
+
+  /** Ids of the Legendary Tabs tabs on the current screen (read by reflection). */
+  private static List<String> tabIds() {
+    List<String> ids = new ArrayList<>();
+    Screen screen = Minecraft.getInstance().gui.screen();
+
+    if (screen != null) {
+
+      for (GuiEventListener child : screen.children()) {
+        String id = tabId(child);
+
+        if (id != null) {
+          ids.add(id);
+        }
+      }
+    }
+    return ids;
+  }
+
+  private static AbstractWidget tabButton(String id) {
+    Screen screen = Minecraft.getInstance().gui.screen();
+
+    for (GuiEventListener child : screen.children()) {
+
+      if (id.equals(tabId(child))) {
+        return (AbstractWidget) child;
+      }
+    }
+    return null;
+  }
+
+  private static String tabId(Object child) {
+
+    if (!child.getClass().getSimpleName().equals("TabButton")) {
+      return null;
+    }
+
+    try {
+      Object tab = child.getClass().getField("tabBase").get(child);
+      return String.valueOf(tab.getClass().getMethod("getId").invoke(tab));
+    } catch (ReflectiveOperationException e) {
+      return "?";
+    }
   }
 
   // ------------------------------------------------------------------
