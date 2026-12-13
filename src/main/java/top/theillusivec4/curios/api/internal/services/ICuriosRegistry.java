@@ -1,3 +1,7 @@
+/*
+ * Modified for the Fabric port by uParis, 2026 (see PORTING.md)
+ */
+
 package top.theillusivec4.curios.api.internal.services;
 
 import javax.annotation.Nullable;
