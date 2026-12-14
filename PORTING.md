@@ -132,6 +132,19 @@ Night Config (TOML) is bundled in the jar (jar-in-jar).
   dedicated server cannot load client model classes from the item class. This only concerns the
   test mod, which is not part of the release jar.
 
+## Known issues
+
+Two problems of the `/curios` commands, seen in singleplayer while testing 16.0.0+26.2-fabric.2.
+They are not fixed yet and their origin (port or original) is not determined.
+
+* **The success message of `/curios set` is not delivered.** It has a slot type object as a
+  translation argument, which the chat packet fails to encode: the client shows "Can't deliver
+  chat message; check server logs" instead. The command itself is applied.
+* **A stack can reach the client before its slot.** With `/curios set ring @s 60` then
+  `/curios replace ring 59 @s with <item>` sent right after it, the client received the stack of
+  slot 59 before the new slot count, rejected it ("Slot 59 not in valid range") and was
+  disconnected ("Curios Networking Failure"). Sent a second later, the second command works.
+
 ## Files of the port
 
 * Build: `build.gradle`, `settings.gradle`, `gradle.properties`, Gradle wrapper.
