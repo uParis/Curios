@@ -21,6 +21,7 @@
 package top.theillusivec4.curiostest.ingame;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.Window;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -33,6 +34,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -44,10 +46,12 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -93,6 +97,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.piglin.PiglinAi;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
@@ -132,6 +137,8 @@ import top.theillusivec4.curios.common.inventory.CurioSlot;
 import top.theillusivec4.curios.common.inventory.container.CuriosMenu;
 import top.theillusivec4.curios.config.CuriosConfig;
 import top.theillusivec4.curiostest.ingame.mixin.KeyboardInvoker;
+import top.theillusivec4.curiostest.ingame.mixin.MouseHandlerInvoker;
+import top.theillusivec4.curiostest.ingame.mixin.WindowInvoker;
 
 /**
  * Scripted in-game checks for the Curios Fabric port, run in a real client. Development only:
@@ -140,13 +147,23 @@ import top.theillusivec4.curiostest.ingame.mixin.KeyboardInvoker;
  *
  * <p>Modes ({@code -Dcuriostest.mode}): "singleplayer" (integrated server, server-side state is
  * checked on the server thread) and "server" (connects to a dedicated server, client-side checks
- * only, two connections to check persistence).
+ * only, two connections to check persistence). "clicks" and "clicks-server": real mouse input on
+ * the Curios screen, in singleplayer and on a dedicated server (see buildClicksScript).
  */
 public class InGameTest implements ClientModInitializer {
 
   private static final String MODE = System.getProperty("curiostest.mode", "singleplayer");
   private static final boolean SERVER_MODE = MODE.equals("server");
   private static final boolean EXTRA_MODE = MODE.equals("extra");
+  private static final boolean CLICKS_MODE = MODE.startsWith("clicks");
+  private static final boolean DEDICATED = SERVER_MODE || MODE.equals("clicks-server");
+  private static final int LEFT = GLFW.GLFW_MOUSE_BUTTON_LEFT;
+  private static final int RIGHT = GLFW.GLFW_MOUSE_BUTTON_RIGHT;
+  private static final int SHIFT = GLFW.GLFW_MOD_SHIFT;
+  private static final String WAIT = "wait";
+  // Clicks mode: container clicks sent by the client, state answers of a dedicated server.
+  private static final List<String> SENT_INPUTS = Collections.synchronizedList(new ArrayList<>());
+  private static final AtomicReference<String> STATE_REPLY = new AtomicReference<>();
   private static final AtomicInteger XP_BEFORE = new AtomicInteger();
   private static final Identifier ARMOR_BONUS =
       Identifier.fromNamespaceAndPath("curiostest", "armor_bonus");
@@ -166,6 +183,9 @@ public class InGameTest implements ClientModInitializer {
   private int passed;
   private int failed;
   private boolean worldStarted;
+  private List<String> clickKeys = List.of();
+  private final Map<String, String> remembered = new HashMap<>();
+  private int lastSlotIndex = Integer.MIN_VALUE;
 
   interface Step {
 
@@ -216,6 +236,15 @@ public class InGameTest implements ClientModInitializer {
         evt.setEquipResult(TriState.FALSE);
       }
     });
+    if (CLICKS_MODE) {
+      ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+        String text = message.getString();
+
+        if (text.startsWith(ClickState.PREFIX)) {
+          STATE_REPLY.set(text.substring(ClickState.PREFIX.length()));
+        }
+      });
+    }
     ClientLifecycleEvents.CLIENT_STARTED.register(mc -> {
       log("INFO client started, mode " + MODE + ", window " + mc.getWindow().getWidth() + "x"
           + mc.getWindow().getHeight());
@@ -229,7 +258,9 @@ public class InGameTest implements ClientModInitializer {
       mc.options.renderDistance().set(2);
       mc.options.simulationDistance().set(5);
 
-      if (SERVER_MODE) {
+      if (CLICKS_MODE) {
+        buildClicksScript();
+      } else if (SERVER_MODE) {
         buildServerScript();
       } else if (EXTRA_MODE) {
         buildExtraScript();
@@ -792,6 +823,725 @@ public class InGameTest implements ClientModInitializer {
     finish();
   }
 
+  // ------------------------------------------------------------------
+  // Clicks script: real mouse input on the Curios screen ("clicks": singleplayer, "clicks-server":
+  // dedicated server). The mouse goes through the GLFW entry points of MouseHandler (move,
+  // button, wheel), so double clicks, drags and modifier keys are those of a player. Where the
+  // items end up is read on the server (ClickState); the clicks the client sends are recorded
+  // (ContainerInputLog).
+  // ------------------------------------------------------------------
+
+  private void buildClicksScript() {
+    String item = System.getProperty("curiostest.clickitem", "curiostest:ring");
+    String swap = item + "[custom_name=\"Swap\"]";
+    String ring = "curio ring slot ";
+    clickKeys = List.of(item, item + "#Swap", "minecraft:diamond");
+    waitTitle();
+
+    if (DEDICATED) {
+      connect(System.getProperty("curiostest.server", "localhost:25599"));
+    } else {
+      run(this::openWorld);
+    }
+    waitInWorld();
+    run(mc -> {
+      FabricLoader loader = FabricLoader.getInstance();
+      log("INFO mods: " + Stream.of("curios", "curiostest", "legendarysurvivaloverhaul",
+                                    "legendarytabs")
+          .flatMap(id -> loader.getModContainer(id).stream()
+              .map(mod -> id + " " + mod.getMetadata().getVersion().getFriendlyString()))
+          .toList() + ", test item " + item);
+      // The test window is hidden, so it never gets the focus and MouseHandler ignores mouse
+      // moves: report the focus a visible window gets.
+      ((WindowInvoker) (Object) mc.getWindow()).curiostest$onFocus(mc.getWindow().handle(), true);
+    });
+
+    if (!DEDICATED) {
+      installPack("curiostest_extra");
+      command("reload");
+      waitTicks(80);
+    }
+    check("test data pack: the ring slots have cosmetic slots", () -> {
+      ICurioStacksHandler handler = curios(Minecraft.getInstance().player).get("ring");
+      return handler != null && handler.hasCosmetic();
+    });
+
+    // Left click: unequip, equip
+    prepare("left click on an equipped curio", "curios replace ring 0 @s with " + item);
+    expectState("before: ring equipped", "a.curios=1", "a.at=ring/0", "a.cursor=0",
+                "modifiers->equipped");
+    mouseClick(ring + 0, curio("ring", 0, false), LEFT, 0);
+    checkSent("left click on the equipped ring sends PICKUP on its slot", "PICKUP");
+    expectState("left click takes the ring onto the cursor", "a.curios=0", "a.cursor=1",
+                "a.ground=0", "a.total=1", "modifiers<@equipped");
+    mouseClick(ring + 0, curio("ring", 0, false), LEFT, 0);
+    checkSent("left click with the ring on the cursor sends PICKUP on the slot", "PICKUP");
+    expectState("a second left click equips it again", "a.curios=1", "a.at=ring/0", "a.cursor=0",
+                "a.ground=0", "a.total=1", "modifiers=@equipped");
+
+    // Right click
+    prepare("right click on an equipped curio", "curios replace ring 0 @s with " + item);
+    mouseClick(ring + 0, curio("ring", 0, false), RIGHT, 0);
+    checkSent("right click on the equipped ring sends PICKUP on its slot", "PICKUP");
+    expectState("right click takes the ring onto the cursor", "a.curios=0", "a.cursor=1",
+                "a.ground=0", "a.total=1");
+    mouseClick(ring + 0, curio("ring", 0, false), RIGHT, 0);
+    checkSent("right click with the ring on the cursor sends PICKUP on the slot", "PICKUP");
+    expectState("a second right click puts it back", "a.curios=1", "a.at=ring/0", "a.cursor=0",
+                "a.ground=0", "a.total=1");
+
+    // Shift + left click, both ways. A quick move equips into the first valid slot in slot order
+    // (kept as in the original), which is the generic curio slot when the player has one; the
+    // test ring removes that slot with its own slot modifier and would bounce back. Without it,
+    // the quick move goes to the ring slot.
+    prepare("shift + left click on an equipped curio", "curios remove curio @s 1",
+            "curios replace ring 0 @s with " + item);
+    mouseClick(ring + 0, curio("ring", 0, false), LEFT, SHIFT);
+    checkSent("shift + left click on the equipped ring sends QUICK_MOVE on its slot", "QUICK_MOVE");
+    expectState("shift + left click moves the ring to the inventory", "a.curios=0",
+                "a.inventory=1", "a.cursor=0", "a.ground=0", "a.total=1");
+    mouseClick("the ring in the inventory", inventoryWith(item), LEFT, SHIFT);
+    checkSent("shift + left click on the ring in the inventory sends QUICK_MOVE", "QUICK_MOVE");
+    expectState("shift + left click in the inventory equips it", "a.curios=1", "a.inventory=0",
+                "a.cursor=0", "a.ground=0", "a.total=1");
+
+    // Swap
+    prepare("swap: a second ring on the cursor, left click on the equipped one",
+            "curios replace ring 0 @s with " + item, "item replace entity @s hotbar.0 with " + swap);
+    mouseClick("hotbar slot 0", hotbar(0), LEFT, 0);
+    expectState("the second ring is on the cursor", "b.cursor=1", "a.curios=1");
+    mouseClick(ring + 0, curio("ring", 0, false), LEFT, 0);
+    checkSent("left click with a ring on the cursor sends PICKUP on the ring slot", "PICKUP");
+    expectState("the rings are swapped", "b.curios=1", "b.at=ring/0", "a.cursor=1", "a.curios=0",
+                "a.ground=0", "b.ground=0", "a.total=1", "b.total=1");
+    mouseClick("hotbar slot 0", hotbar(0), LEFT, 0);
+    expectState("the first ring goes to the hotbar", "a.inventory=1", "a.cursor=0", "b.curios=1",
+                "a.total=1", "b.total=1");
+
+    // Drag
+    prepare("drag with a ring on the cursor", "item replace entity @s hotbar.0 with " + item);
+    mouseClick("hotbar slot 0", hotbar(0), LEFT, 0);
+    mouseDrag("from curio ring slot 0 to curio ring slot 1", curio("ring", 0, false),
+              curio("ring", 1, false));
+    checkSent("the drag sends QUICK_CRAFT on the first ring slot (one ring: one slot)",
+              "QUICK_CRAFT@-999", "QUICK_CRAFT", "QUICK_CRAFT@-999");
+    expectState("the ring is placed in the first slot of the drag", "a.curios=1", "a.at=ring/0",
+                "a.cursor=0", "a.ground=0", "a.total=1");
+    mouseDrag("from curio ring slot 0 to hotbar slot 0", curio("ring", 0, false), hotbar(0));
+    checkSent("pressing on the equipped ring sends PICKUP on its slot", "PICKUP");
+    expectState("released over the hotbar, the ring stays on the cursor, as from any slot",
+                "a.cursor=1", "a.curios=0", "a.ground=0", "a.total=1");
+    mouseClick("hotbar slot 0", hotbar(0), LEFT, 0);
+    expectState("a click puts it in the hotbar", "a.inventory=1", "a.cursor=0", "a.total=1");
+
+    // Double click
+    prepare("double click on an equipped curio", "curios replace ring 0 @s with " + item);
+    mouseDoubleClick(ring + 0, curio("ring", 0, false));
+    // Vanilla: the second click gathers (PICKUP_ALL) only if the slot is still the one of the
+    // first click. A curio whose slot modifiers change the slot count when it is taken off (the
+    // test ring) can have its menu rebuilt in between; the second click is then a plain click
+    // and puts it back.
+    checkSentAny("double click sends PICKUP then PICKUP_ALL (or PICKUP twice after a menu "
+                 + "rebuild) on the ring slot, never THROW", new String[] {"PICKUP", "PICKUP_ALL"},
+                 new String[] {"PICKUP", "PICKUP"});
+    expectState("after a double click the ring is on the cursor or back in its slot",
+                "a.inventory=0", "a.ground=0", "a.total=1");
+
+    // Render toggle button: a widget over the slot corner, not the slot
+    prepare("render toggle button of an equipped curio", "curios replace ring 0 @s with " + item);
+    check("rendering on before", () -> renderOn(Minecraft.getInstance().player, "ring", 0));
+    mouseClick("render button of curio ring slot 0", renderButton("ring", 0), LEFT, 0);
+    checkSent("the render button sends no container click");
+    waitTicks(10);
+    check("the render button turns the rendering off",
+          () -> !renderOn(Minecraft.getInstance().player, "ring", 0));
+    expectState("the ring stays equipped", "a.curios=1", "a.cursor=0", "a.total=1");
+    mouseClick("render button of curio ring slot 0", renderButton("ring", 0), LEFT, 0);
+    waitTicks(10);
+    check("a second click turns it back on",
+          () -> renderOn(Minecraft.getInstance().player, "ring", 0));
+
+    // Cosmetic slots
+    prepare("cosmetic slots", "item replace entity @s hotbar.0 with " + item);
+    expectState("before: no ring worn", "a.inventory=1", "a.curios=0", "modifiers->bare");
+    mouseClick("cosmetic button", widgetCenter(() -> widget(CosmeticButton.class)), LEFT, 0);
+    waitUntil("client: cosmetic view", 100, mc -> mc.gui.screen() instanceof CuriosScreen screen
+                                                 && screen.getMenu().isViewingCosmetics);
+    expectState("server: cosmetic view", "cosmetics=1");
+    mouseClick("hotbar slot 0", hotbar(0), LEFT, 0);
+    mouseClick("cosmetic ring slot 0", curio("ring", 0, true), LEFT, 0);
+    checkSent("left click with the ring on the cursor sends PICKUP on the cosmetic slot",
+              "PICKUP");
+    expectState("the ring is worn as a cosmetic, without its modifiers", "a.cosmetic=1",
+                "a.at=ring/c0", "a.curios=0", "a.cursor=0", "a.total=1", "modifiers=@bare");
+    mouseClick("cosmetic ring slot 0", curio("ring", 0, true), LEFT, 0);
+    checkSent("left click on the cosmetic ring sends PICKUP on its slot", "PICKUP");
+    expectState("left click takes the cosmetic ring onto the cursor", "a.cosmetic=0",
+                "a.cursor=1", "a.ground=0", "a.total=1");
+    mouseClick("cosmetic ring slot 0", curio("ring", 0, true), RIGHT, 0);
+    expectState("right click puts it back", "a.cosmetic=1", "a.cursor=0", "a.total=1");
+    mouseClick("cosmetic ring slot 0", curio("ring", 0, true), RIGHT, 0);
+    checkSent("right click on the cosmetic ring sends PICKUP on its slot", "PICKUP");
+    expectState("right click takes it onto the cursor", "a.cosmetic=0", "a.cursor=1",
+                "a.ground=0", "a.total=1");
+    mouseClick("cosmetic ring slot 0", curio("ring", 0, true), LEFT, 0);
+    mouseClick("cosmetic ring slot 0", curio("ring", 0, true), LEFT, SHIFT);
+    checkSent("shift + left click on the cosmetic ring sends QUICK_MOVE on its slot",
+              "QUICK_MOVE");
+    expectState("shift + left click moves it to the inventory", "a.cosmetic=0", "a.inventory=1",
+                "a.cursor=0", "a.ground=0", "a.total=1");
+    mouseClick("the ring in the inventory", inventoryWith(item), LEFT, 0);
+    mouseClick("cosmetic ring slot 0", curio("ring", 0, true), LEFT, 0);
+    mouseDoubleClick("cosmetic ring slot 0", curio("ring", 0, true));
+    checkSent("double click on the cosmetic ring sends PICKUP then PICKUP_ALL", "PICKUP",
+              "PICKUP_ALL");
+    expectState("after a double click the cosmetic ring is on the cursor", "a.cosmetic=0",
+                "a.cursor=1", "a.ground=0", "a.total=1");
+    mouseClick("cosmetic ring slot 0", curio("ring", 0, true), LEFT, 0);
+    mouseClick("cosmetic button", widgetCenter(() -> widget(CosmeticButton.class)), LEFT, 0);
+    waitUntil("client: back to the curio slots", 100,
+              mc -> mc.gui.screen() instanceof CuriosScreen screen
+                    && !screen.getMenu().isViewingCosmetics);
+    expectState("server: back to the curio slots, the cosmetic ring kept", "cosmetics=0",
+                "a.cosmetic=1", "a.curios=0", "a.total=1");
+
+    // Pages: mouse wheel and page buttons (more than 60 ring slots: more than one page of 48)
+    prepare("pages", "curios add ring @s 59", WAIT, "curios replace ring 59 @s with " + item);
+    check("several pages", () -> Minecraft.getInstance().gui.screen() instanceof CuriosScreen
+                                 screen && screen.getMenu().totalPages > 1);
+    scrollUntilShown("the mouse wheel over the curio slots reaches curio ring slot 59", "ring",
+                     59);
+    expectState("server: same page as the client", "page=@clientPage");
+    mouseClick(ring + 59, curio("ring", 59, false), LEFT, 0);
+    checkSent("left click on curio ring slot 59 sends PICKUP on its slot", "PICKUP");
+    expectState("the ring of slot 59 is on the cursor", "a.curios=0", "a.cursor=1", "a.ground=0",
+                "a.total=1");
+    wheelOnce("mouse wheel up with the ring on the cursor: previous page", 1);
+    expectState("server: previous page, ring still on the cursor", "page=@clientPage",
+                "a.cursor=1", "a.ground=0", "a.total=1");
+    scrollUntilShown("the mouse wheel back down reaches curio ring slot 59", "ring", 59);
+    mouseClick(ring + 59, curio("ring", 59, false), LEFT, 0);
+    expectState("the ring is equipped in slot 59 again", "a.curios=1", "a.at=ring/59",
+                "a.cursor=0", "a.total=1");
+    clickPageButton("previous page button", PageButton.Type.PREVIOUS);
+    expectState("server: previous page", "page=@clientPage");
+    clickPageButton("next page button", PageButton.Type.NEXT);
+    expectState("server: next page", "page=@clientPage");
+
+    // Clicks outside the window and outside the slots
+    prepare("clicks outside", "item replace entity @s hotbar.0 with " + item,
+            "item replace entity @s hotbar.1 with minecraft:diamond 4");
+    mouseClick("outside the window", outsideWindow(), LEFT, 0);
+    expectState("a click outside with an empty cursor drops nothing", "a.inventory=1",
+                "a.ground=0", "c.inventory=4", "c.ground=0");
+    mouseClick("hotbar slot 0", hotbar(0), LEFT, 0);
+    mouseClick("outside the window", outsideWindow(), LEFT, 0);
+    checkSent("left click outside with the ring on the cursor sends PICKUP on -999",
+              "PICKUP@-999");
+    expectState("a left click outside throws the ring", "a.ground=1", "a.cursor=0",
+                "a.inventory=0", "a.total=1");
+    mouseClick("hotbar slot 1", hotbar(1), LEFT, 0);
+    mouseClick("outside the window", outsideWindow(), RIGHT, 0);
+    expectState("a right click outside throws one diamond", "c.ground=1", "c.cursor=3",
+                "c.total=4");
+    mouseClick("hotbar slot 1", hotbar(1), LEFT, 0);
+    expectState("the three others go back", "c.inventory=3", "c.cursor=0", "c.ground=1",
+                "c.total=4");
+    command("kill @e[type=minecraft:item]");
+    command("item replace entity @s hotbar.0 with " + item);
+    waitTicks(20);
+    mouseClick("hotbar slot 0", hotbar(0), LEFT, 0);
+    mouseClick("Curios panel background, beside the slots", panelBackground(), LEFT, 0);
+    checkSent("the panel background is outside the window, as with NeoForge: PICKUP on -999",
+              "PICKUP@-999");
+    expectState("as with NeoForge, a click on the panel background throws the carried ring",
+                "a.ground=1", "a.cursor=0", "a.total=1");
+
+    // Closing the screen with a curio on the cursor
+    prepare("Escape with a curio on the cursor", "curios replace ring 0 @s with " + item);
+    mouseClick(ring + 0, curio("ring", 0, false), LEFT, 0);
+    key(GLFW.GLFW_KEY_ESCAPE);
+    waitUntil("Escape closes the Curios screen", 100, mc -> mc.gui.screen() == null);
+    waitTicks(10);
+    expectState("the ring goes back to the inventory", "a.inventory=1", "a.cursor=0",
+                "a.curios=0", "a.ground=0", "a.total=1", "page=-1");
+
+    // Legendary Tabs: its tabs on the Curios screen, with a curio on the cursor. The inventory tab
+    // is the current one there (Legendary Tabs counts the Curios screen as the inventory), so it
+    // is disabled; another tab leaves the screen and closes the menu.
+    if (FabricLoader.getInstance().isModLoaded("legendarytabs")) {
+      prepare("Legendary Tabs tabs with a curio on the cursor",
+              "curios replace ring 0 @s with " + item);
+      check("Legendary Tabs: tabs on the Curios screen", () -> {
+        log("DETAIL Curios screen tabs " + tabIds() + ", disabled " + disabledTabIds());
+        return tabIds().contains("inventory");
+      });
+      mouseClick(ring + 0, curio("ring", 0, false), LEFT, 0);
+      expectState("the ring is on the cursor", "a.cursor=1", "a.curios=0");
+      mouseClick("Legendary Tabs inventory tab (current tab)",
+                 widgetCenter(() -> tabButton("inventory")), LEFT, 0);
+      checkSent("a click on the current tab sends no container click (no throw)");
+      check("the current tab leaves the Curios screen open",
+            () -> Minecraft.getInstance().gui.screen() instanceof CuriosScreen);
+      expectState("after a click on the current tab, the ring is still on the cursor",
+                  "a.cursor=1", "a.ground=0", "a.total=1");
+      mouseClick("another Legendary Tabs tab (first enabled one)",
+                 widgetCenter(() -> enabledTabButton()), LEFT, 0);
+      waitUntil("the other tab leaves the Curios screen", 200,
+                mc -> !(mc.gui.screen() instanceof CuriosScreen));
+      waitTicks(10);
+      expectState("leaving through the other tab returns the ring to the inventory",
+                  "a.inventory=1", "a.cursor=0", "a.ground=0", "a.total=1", "page=-1");
+    }
+    closeScreen();
+    command("curios reset @s");
+    command("clear @s");
+    waitTicks(10);
+
+    if (DEDICATED) {
+      run(mc -> mc.disconnectFromWorld(Component.literal("test")));
+    }
+    finish();
+  }
+
+  /** Clean state, setup commands, Curios screen open, mouse resting inside the window. */
+  private void prepare(String title, String... setup) {
+    run(mc -> {
+      log("==== " + title);
+
+      if (mc.gui.screen() != null) {
+        mc.player.closeContainer();
+      }
+    });
+    waitTicks(5);
+    command("curios clear @s");
+    command("curios reset @s");
+    command("clear @s");
+    command("kill @e[type=minecraft:item]");
+    command("curios add ring @s 1");
+
+    for (String line : setup) {
+
+      if (line.equals(WAIT)) {
+        // Lets the new slot count reach the client before a stack is sent for a new slot.
+        waitTicks(20);
+      } else {
+        command(line);
+      }
+    }
+    waitTicks(20);
+    openCuriosScreen();
+    mouseTo("the player model", mc -> mc.gui.screen() instanceof CuriosScreen screen
+        ? new double[] {screen.leftPos + 50, screen.topPos + 40} : null);
+    waitTicks(2);
+  }
+
+  /** Moves the mouse onto the target, lets a frame see it, presses and releases a button. */
+  private void mouseClick(String what, Function<Minecraft, double[]> target, int button,
+                          int modifiers) {
+    run(mc -> {
+      log("ACTION " + (modifiers == SHIFT ? "shift + " : "") + (button == LEFT ? "left" : "right")
+          + " click on " + what);
+      SENT_INPUTS.clear();
+    });
+    mouseTo(what, target);
+    waitTicks(2);
+    mouseButton(button, modifiers, true);
+    mouseButton(button, modifiers, false);
+    // More than 250 ms before the next click, so it is never taken for a double click.
+    waitTicks(8);
+  }
+
+  private void mouseDoubleClick(String what, Function<Minecraft, double[]> target) {
+    run(mc -> {
+      log("ACTION double click on " + what);
+      SENT_INPUTS.clear();
+    });
+    mouseTo(what, target);
+    waitTicks(2);
+    mouseButton(LEFT, 0, true);
+    mouseButton(LEFT, 0, false);
+    waitTicks(1);
+    mouseButton(LEFT, 0, true);
+    mouseButton(LEFT, 0, false);
+    waitTicks(8);
+  }
+
+  /** Left button pressed on one target, mouse moved to the other one, released there. */
+  private void mouseDrag(String what, Function<Minecraft, double[]> from,
+                         Function<Minecraft, double[]> to) {
+    int[] fromSlot = {0};
+    run(mc -> {
+      log("ACTION drag " + what);
+      SENT_INPUTS.clear();
+    });
+    mouseTo(what, from);
+    run(mc -> fromSlot[0] = lastSlotIndex);
+    waitTicks(2);
+    mouseButton(LEFT, 0, true);
+    mouseTo(what, mc -> {
+      double[] point = from.apply(mc);
+      return point == null ? null : new double[] {point[0] + 3, point[1] + 3};
+    });
+    waitTicks(2);
+    mouseTo(what, to);
+    waitTicks(2);
+    mouseButton(LEFT, 0, false);
+    // The checks of the sent clicks refer to the slot the drag started on.
+    run(mc -> lastSlotIndex = fromSlot[0]);
+    waitTicks(8);
+  }
+
+  private void mouseTo(String what, Function<Minecraft, double[]> target) {
+    run(mc -> {
+      double[] point = target.apply(mc);
+
+      if (point == null) {
+        fail("mouse target not found: " + what);
+        return;
+      }
+      Window window = mc.getWindow();
+      ((MouseHandlerInvoker) mc.mouseHandler).curiostest$onMove(window.handle(),
+          point[0] * window.getScreenWidth() / window.getGuiScaledWidth(),
+          point[1] * window.getScreenHeight() / window.getGuiScaledHeight());
+    });
+  }
+
+  private void mouseButton(int button, int modifiers, boolean press) {
+    run(mc -> ((MouseHandlerInvoker) mc.mouseHandler).curiostest$onButton(
+        mc.getWindow().handle(), new MouseButtonInfo(button, modifiers),
+        press ? GLFW.GLFW_PRESS : GLFW.GLFW_RELEASE));
+  }
+
+  /** One wheel notch over the curio slots (positive: up, previous page). */
+  private static void wheel(Minecraft mc, CuriosScreen screen, double notch) {
+    Window window = mc.getWindow();
+    MouseHandlerInvoker mouse = (MouseHandlerInvoker) mc.mouseHandler;
+    double x = screen.leftPos - screen.panelWidth / 2.0;
+    double y = screen.topPos + 20;
+    mouse.curiostest$onMove(window.handle(), x * window.getScreenWidth() / window.getGuiScaledWidth(),
+                            y * window.getScreenHeight() / window.getGuiScaledHeight());
+    mouse.curiostest$onScroll(window.handle(), 0, notch);
+  }
+
+  /** Wheel notches down over the curio slots until the slot is on the shown page. */
+  private void scrollUntilShown(String description, String id, int index) {
+    int[] notches = {0};
+    int[] waited = {0};
+    int[] page = {-1};
+    waitTicks(20);
+    steps.add(mc -> {
+
+      if (!(mc.gui.screen() instanceof CuriosScreen screen)) {
+        return failNow(description + ": no Curios screen");
+      }
+      int current = screen.getMenu().currentPage;
+
+      if (curio(id, index, false).apply(mc) != null) {
+        remembered.put("clientPage", String.valueOf(current));
+        pass(description + " (" + notches[0] + " notches, page " + (current + 1) + " of "
+             + screen.getMenu().totalPages + ")");
+        return true;
+      }
+
+      if (page[0] == current && ++waited[0] < 40) {
+        return false;
+      }
+
+      if (notches[0] >= 8) {
+        return failNow(description + ": not shown after " + notches[0] + " notches");
+      }
+      page[0] = current;
+      waited[0] = 0;
+      notches[0]++;
+      log("ACTION mouse wheel down over the curio slots (page " + (current + 1) + ")");
+      wheel(mc, screen, -1);
+      return false;
+    });
+    waitTicks(5);
+  }
+
+  private void wheelOnce(String description, double notch) {
+    int[] before = {-1};
+    waitTicks(20);
+    run(mc -> {
+      CuriosScreen screen = (CuriosScreen) mc.gui.screen();
+      before[0] = screen.getMenu().currentPage;
+      log("ACTION mouse wheel " + (notch > 0 ? "up" : "down") + " over the curio slots");
+      wheel(mc, screen, notch);
+    });
+    waitUntil(description, 100, mc -> mc.gui.screen() instanceof CuriosScreen screen
+                                      && screen.getMenu().currentPage != before[0]);
+    run(mc -> remembered.put("clientPage", String.valueOf(
+        ((CuriosScreen) mc.gui.screen()).getMenu().currentPage)));
+  }
+
+  private void clickPageButton(String description, PageButton.Type type) {
+    int[] before = {-1};
+    run(mc -> before[0] = ((CuriosScreen) mc.gui.screen()).getMenu().currentPage);
+    mouseClick(description, widgetCenter(() -> pageButton(type)), LEFT, 0);
+    waitUntil(description + " changes the page", 100,
+              mc -> mc.gui.screen() instanceof CuriosScreen screen
+                    && screen.getMenu().currentPage != before[0]);
+    run(mc -> remembered.put("clientPage", String.valueOf(
+        ((CuriosScreen) mc.gui.screen()).getMenu().currentPage)));
+  }
+
+  // Mouse targets, in GUI coordinates. A slot target also records the slot index, for the checks
+  // of the sent clicks.
+
+  private Function<Minecraft, double[]> curio(String id, int index, boolean cosmetic) {
+    return mc -> {
+
+      if (mc.gui.screen() instanceof CuriosScreen screen) {
+
+        for (Slot slot : screen.getMenu().slots) {
+
+          if (slot instanceof CurioSlot curioSlot && slot.isActive()
+              && curioSlot.isCosmetic() == cosmetic && curioSlot.getId().equals(id)
+              && curioSlot.getSlotIndex() == index) {
+            lastSlotIndex = slot.index;
+            return new double[] {screen.leftPos + slot.x + 8, screen.topPos + slot.y + 8};
+          }
+        }
+      }
+      return null;
+    };
+  }
+
+  private Function<Minecraft, double[]> hotbar(int index) {
+    return inventorySlot(slot -> slot.getContainerSlot() == index);
+  }
+
+  private Function<Minecraft, double[]> inventoryWith(String key) {
+    return inventorySlot(slot -> ClickState.matches(slot.getItem(), key));
+  }
+
+  private Function<Minecraft, double[]> inventorySlot(Predicate<Slot> filter) {
+    return mc -> {
+
+      if (mc.gui.screen() instanceof CuriosScreen screen) {
+
+        for (Slot slot : screen.getMenu().slots) {
+
+          if (slot.container instanceof Inventory && slot.isActive()
+              && slot.getContainerSlot() < 36 && filter.test(slot)) {
+            lastSlotIndex = slot.index;
+            return new double[] {screen.leftPos + slot.x + 8, screen.topPos + slot.y + 8};
+          }
+        }
+      }
+      return null;
+    };
+  }
+
+  private Function<Minecraft, double[]> renderButton(String id, int index) {
+    return mc -> {
+
+      if (mc.gui.screen() instanceof CuriosScreen screen) {
+
+        for (Slot slot : screen.getMenu().slots) {
+
+          if (slot instanceof CurioSlot curioSlot && slot.isActive() && !curioSlot.isCosmetic()
+              && curioSlot.getId().equals(id) && curioSlot.getSlotIndex() == index) {
+
+            for (GuiEventListener child : screen.children()) {
+
+              if (child instanceof RenderButton button
+                  && button.getX() == screen.leftPos + slot.x + 12
+                  && button.getY() == screen.topPos + slot.y - 1) {
+                lastSlotIndex = Integer.MIN_VALUE;
+                return new double[] {button.getX() + button.getWidth() / 2.0,
+                    button.getY() + button.getHeight() / 2.0};
+              }
+            }
+          }
+        }
+      }
+      return null;
+    };
+  }
+
+  private Function<Minecraft, double[]> widgetCenter(Supplier<AbstractWidget> widget) {
+    return mc -> {
+      AbstractWidget found = widget.get();
+
+      if (found == null) {
+        return null;
+      }
+      lastSlotIndex = Integer.MIN_VALUE;
+      return new double[] {found.getX() + found.getWidth() / 2.0,
+          found.getY() + found.getHeight() / 2.0};
+    };
+  }
+
+  /** Right of the window, where there is no slot and no widget. */
+  private Function<Minecraft, double[]> outsideWindow() {
+    return mc -> {
+
+      if (mc.gui.screen() instanceof CuriosScreen screen) {
+        lastSlotIndex = -999;
+        return freePoint(screen, screen.leftPos + 176 + 40, screen.topPos + 60);
+      }
+      return null;
+    };
+  }
+
+  /** Left margin of the curio slot panel, beside the first column of slots. */
+  private Function<Minecraft, double[]> panelBackground() {
+    return mc -> {
+
+      if (mc.gui.screen() instanceof CuriosScreen screen) {
+        lastSlotIndex = -999;
+        return freePoint(screen, screen.leftPos - screen.panelWidth + 2, screen.topPos + 30);
+      }
+      return null;
+    };
+  }
+
+  // The point, if no slot (with its 1 pixel hover margin) and no widget is under it.
+  private static double[] freePoint(CuriosScreen screen, double x, double y) {
+
+    for (Slot slot : screen.getMenu().slots) {
+      double sx = x - screen.leftPos;
+      double sy = y - screen.topPos;
+
+      if (slot.isActive() && sx >= slot.x - 1 && sx < slot.x + 17 && sy >= slot.y - 1
+          && sy < slot.y + 17) {
+        return null;
+      }
+    }
+
+    for (GuiEventListener child : screen.children()) {
+
+      if (child.isMouseOver(x, y)) {
+        return null;
+      }
+    }
+    return new double[] {x, y};
+  }
+
+  // Checks of the clicks mode
+
+  /** The container clicks sent since the last click began: "TYPE" (on the clicked slot) or "TYPE@slot". */
+  private void checkSent(String description, String... expected) {
+    check(description, () -> {
+      List<String> sent;
+
+      synchronized (SENT_INPUTS) {
+        sent = new ArrayList<>(SENT_INPUTS);
+      }
+      boolean ok = sent.size() == expected.length;
+
+      for (int i = 0; ok && i < expected.length; i++) {
+        String[] want = expected[i].split("@", 2);
+        String[] got = sent.get(i).split("@", 2);
+        ok = got[0].equals(want[0])
+             && got[1].equals(want.length == 1 ? String.valueOf(lastSlotIndex) : want[1]);
+      }
+
+      if (!ok) {
+        log("DETAIL sent " + sent + ", clicked slot " + lastSlotIndex);
+      }
+      return ok;
+    });
+  }
+
+  private void checkSentAny(String description, String[]... options) {
+    check(description, () -> {
+      List<String> sent;
+
+      synchronized (SENT_INPUTS) {
+        sent = new ArrayList<>(SENT_INPUTS);
+      }
+
+      for (String[] expected : options) {
+        boolean ok = sent.size() == expected.length;
+
+        for (int i = 0; ok && i < expected.length; i++) {
+          ok = sent.get(i).equals(expected[i] + "@" + lastSlotIndex);
+        }
+
+        if (ok) {
+          log("DETAIL sent " + sent);
+          return true;
+        }
+      }
+      log("DETAIL sent " + sent + ", clicked slot " + lastSlotIndex);
+      return false;
+    });
+  }
+
+  /**
+   * Compares the server state (ClickState) with "key=value", "key=@name" (a remembered value) or
+   * "key<@name"; "key->name" remembers a value.
+   */
+  private void expectState(String description, String... expected) {
+    AtomicReference<String> answer = new AtomicReference<>();
+    run(mc -> {
+
+      if (DEDICATED) {
+        STATE_REPLY.set(null);
+        mc.player.connection.sendCommand("curiostest state " + String.join(" ", clickKeys));
+      } else {
+        IntegratedServer server = mc.getSingleplayerServer();
+        server.execute(() -> answer.set(ClickState.describe(
+            server.getPlayerList().getPlayers().getFirst(), clickKeys)));
+      }
+    });
+    int[] waited = {0};
+    steps.add(mc -> {
+      String state = DEDICATED ? STATE_REPLY.get() : answer.get();
+
+      if (state == null) {
+        return ++waited[0] > 200 && failNow(description + ": no answer from the server");
+      }
+      Map<String, String> values = new HashMap<>();
+
+      for (String token : state.split(" ")) {
+        int equals = token.indexOf('=');
+
+        if (equals > 0) {
+          values.put(token.substring(0, equals), token.substring(equals + 1));
+        }
+      }
+      List<String> wrong = new ArrayList<>();
+
+      for (String expectation : expected) {
+        int arrow = expectation.indexOf("->");
+
+        if (arrow > 0) {
+          remembered.put(expectation.substring(arrow + 2),
+                         values.get(expectation.substring(0, arrow)));
+          continue;
+        }
+        boolean less = expectation.contains("<");
+        String[] parts = expectation.split(less ? "<" : "=", 2);
+        String actual = values.get(parts[0]);
+        String want = parts[1].startsWith("@") ? remembered.get(parts[1].substring(1)) : parts[1];
+        boolean ok = actual != null && want != null
+                     && (less ? Integer.parseInt(actual) < Integer.parseInt(want)
+                              : actual.equals(want));
+
+        if (!ok) {
+          wrong.add(parts[0] + " is " + actual + ", expected " + (less ? "< " : "") + want);
+        }
+      }
+
+      if (wrong.isEmpty()) {
+        pass(description);
+      } else {
+        fail(description + ": " + String.join("; ", wrong));
+        log("DETAIL " + state);
+      }
+      return true;
+    });
+  }
+
+  public static void recordInput(ContainerInput input, int slotId, int button) {
+    SENT_INPUTS.add(input + "@" + slotId);
+  }
+
   private void openCuriosScreen() {
     key(GLFW.GLFW_KEY_G);
     waitUntil("Curios screen opened", 200, mc -> mc.gui.screen() instanceof CuriosScreen);
@@ -1052,6 +1802,41 @@ public class InGameTest implements ClientModInitializer {
       }
     }
     return ids;
+  }
+
+  private static List<String> disabledTabIds() {
+    List<String> ids = new ArrayList<>();
+    Screen screen = Minecraft.getInstance().gui.screen();
+
+    if (screen != null) {
+
+      for (GuiEventListener child : screen.children()) {
+        String id = tabId(child);
+
+        try {
+
+          if (id != null && child.getClass().getField("isDisabled").getBoolean(child)) {
+            ids.add(id);
+          }
+        } catch (ReflectiveOperationException e) {
+          ids.add(id + "?");
+        }
+      }
+    }
+    return ids;
+  }
+
+  private AbstractWidget enabledTabButton() {
+    List<String> disabled = disabledTabIds();
+
+    for (String id : tabIds()) {
+
+      if (!disabled.contains(id)) {
+        log("DETAIL other tab: " + id);
+        return tabButton(id);
+      }
+    }
+    return null;
   }
 
   private static AbstractWidget tabButton(String id) {
@@ -1317,7 +2102,7 @@ public class InGameTest implements ClientModInitializer {
     run(mc -> {
       log("ACTION /" + command);
 
-      if (SERVER_MODE) {
+      if (DEDICATED) {
         mc.player.connection.sendCommand(command);
         return;
       }

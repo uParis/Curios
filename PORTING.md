@@ -52,6 +52,7 @@ Night Config (TOML) is bundled in the jar (jar-in-jar).
 | `ModConfig.Type.SERVER` sync                | New packet `SPacketSyncConfig`: the server sends its server config values to each joining player |
 | `RegisterMenuScreensEvent`, key mappings, layers | `MenuScreens.register`, `KeyMappingHelper`, `LivingEntityRenderLayerRegistrationCallback` |
 | `ScreenEvent` (inventory button, creative tab) | Fabric `ScreenEvents` (`AFTER_INIT`, mouse callbacks) |
+| NeoForge patch of `AbstractContainerScreen#mouseClicked` and `#mouseReleased`: a click on a slot is never outside the GUI | `CuriosScreen#hasClickedOutside` applies the same rule, for the Curios screen only, whose slots are left of the window (since 16.0.0+26.2-fabric.2; before, such a click threw the item) |
 | `RenderHandEvent`, render state extensions  | Mixins on the avatar renderer and `LivingEntityRenderer` with Fabric render state data keys |
 | Capability queries on a dying entity        | Fabric API entity lookups answer `null` for an entity that is no longer alive; `CuriosApi.getCuriosInventory` and `getCuriosInventoryOrNull` then use the Curios inventory directly, so death drops and drop rules work as with NeoForge capabilities |
 | `ItemTooltipEvent`                          | `ItemTooltipCallback`, plus a mixin for the attribute section |
@@ -107,6 +108,9 @@ Night Config (TOML) is bundled in the jar (jar-in-jar).
   only shows a configuration screen for mods that register one.
 * Right click equipping puts the item in the first valid slot in slot order, which may be a
   generic slot such as `curio` rather than the item's own slot type.
+* A click on the background of the curio slot panel (beside the slots, not on one) with an item
+  on the cursor throws the item, like any click outside the window: NeoForge only keeps clicks on
+  a slot inside.
 
 ## Limitations
 
@@ -127,6 +131,19 @@ Night Config (TOML) is bundled in the jar (jar-in-jar).
 * **Test mod**: the example amulet renderer is a separate class (`AmuletRenderer`), because a
   dedicated server cannot load client model classes from the item class. This only concerns the
   test mod, which is not part of the release jar.
+
+## Known issues
+
+Two problems of the `/curios` commands, seen in singleplayer while testing 16.0.0+26.2-fabric.2.
+They are not fixed yet and their origin (port or original) is not determined.
+
+* **The success message of `/curios set` is not delivered.** It has a slot type object as a
+  translation argument, which the chat packet fails to encode: the client shows "Can't deliver
+  chat message; check server logs" instead. The command itself is applied.
+* **A stack can reach the client before its slot.** With `/curios set ring @s 60` then
+  `/curios replace ring 59 @s with <item>` sent right after it, the client received the stack of
+  slot 59 before the new slot count, rejected it ("Slot 59 not in valid range") and was
+  disconnected ("Curios Networking Failure"). Sent a second later, the second command works.
 
 ## Files of the port
 

@@ -60,6 +60,7 @@ import top.theillusivec4.curios.api.extensions.ICurioSlotExtension;
 import top.theillusivec4.curios.api.extensions.RegisterCuriosExtensionsEvent;
 import top.theillusivec4.curios.api.type.capability.ICurio;
 import top.theillusivec4.curiostest.common.CuriosTestRegistry;
+import top.theillusivec4.curiostest.ingame.ClickState;
 
 // Fabric port: the common initializer of the test mod (NeoForge @Mod in the original). The client
 // part is in CuriosTestClient and the data generation in CuriosTestDataGenerator.
@@ -78,6 +79,8 @@ public class CuriosTest implements ModInitializer {
     CurioAttributeModifierEvent.EVENT.register(this::attributeModifier);
     CuriosSlotTypes.registerPredicate(Identifier.fromNamespaceAndPath(MODID, "test"),
                                      (ctx, stack) -> stack.getItem() == Items.OAK_BOAT);
+    // In-game test runs: server state for the mouse click checks (see ClickState).
+    ClickState.registerCommand();
   }
 
   private void registerSlotExtensions(final RegisterCuriosExtensionsEvent evt) {

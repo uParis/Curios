@@ -500,6 +500,29 @@ public class CuriosScreen extends AbstractRecipeBookScreen<CuriosMenu>
     return super.isHovering(rectX, rectY, rectWidth, rectHeight, pointX, pointY);
   }
 
+  // Fabric port: NeoForge patches AbstractContainerScreen#mouseClicked and #mouseReleased so that a
+  // click on a slot is never outside the GUI ("prevent dropping of items through slots outside of
+  // GUI boundaries"), and the original screen relies on it: the curio slots are left of the
+  // window. Vanilla turns such a click into a throw. Same rule here, for this screen only.
+  @Override
+  protected boolean hasClickedOutside(double mouseX, double mouseY, int guiLeft, int guiTop) {
+    return super.hasClickedOutside(mouseX, mouseY, guiLeft, guiTop)
+        && this.findSlotAt(mouseX, mouseY) == null;
+  }
+
+  // The slot AbstractContainerScreen#getHoveredSlot (private) finds at this point.
+  @Nullable
+  private Slot findSlotAt(double mouseX, double mouseY) {
+
+    for (Slot slot : this.menu.slots) {
+
+      if (slot.isActive() && this.isHovering(slot.x, slot.y, 16, 16, mouseX, mouseY)) {
+        return slot;
+      }
+    }
+    return null;
+  }
+
   @Override
   public boolean mouseReleased(@Nonnull MouseButtonEvent event) {
 
