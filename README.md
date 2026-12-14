@@ -110,8 +110,10 @@ dependencies {
 `tools/ingame-test/run_ingame_test.py` runs scripted checks in a real client (singleplayer) and
 against a real dedicated server, with the release jar, Fabric API and the test mod (which carries
 the checks). An `extra` mode adds the vanilla hooks (Fortune, Looting, block XP, Mending, Piglins,
-Endermen, powder snow), the cosmetic, page and render buttons, JEI and Legendary Tabs. See the
-header of the script for its requirements.
+Endermen, powder snow), the cosmetic, page and render buttons, JEI and Legendary Tabs. The
+`clicks` and `clicks-server` modes drive the Curios screen with real mouse input (clicks, drags,
+double clicks, wheel), in singleplayer and on a dedicated server. See the header of the script for
+its requirements.
 
 ## Differences from the NeoForge version
 

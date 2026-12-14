@@ -1,6 +1,6 @@
 """In-game checks of the Curios Fabric port in a real Minecraft 26.2 client (Windows).
 
-Usage: python run_ingame_test.py <work folder> <output folder> [singleplayer|server|all|extra]
+Usage: python run_ingame_test.py <work folder> <output folder> [singleplayer|server|all|extra|clicks|clicks-server]
 
 - Build first: gradlew runTestDatagen (test mod data), then gradlew build testModJar (Curios jar in build/libs, test mod jar in build/testmod).
 - The work folder becomes an isolated game folder: mods/ holds Fabric API, the Curios release jar
@@ -13,6 +13,11 @@ Usage: python run_ingame_test.py <work folder> <output folder> [singleplayer|ser
   Endermen, powder snow), cosmetic, page and render buttons, JEI and Legendary Tabs. The jars of
   CURIOSTEST_EXTRA_MODS (a folder: JEI, Legendary Tabs) are added, maxSlotsPerPage is 8, and two
   test data packs are written to <output>/packs (cosmetic ring slots, Legendary Tabs tab JSON).
+- "clicks" and "clicks-server" modes (own work folder): real mouse input on the Curios screen
+  (clicks, drags, double clicks, wheel, buttons), in singleplayer and on a dedicated server, with
+  the cosmetic ring slots data pack. CURIOSTEST_CLICK_MODS (a folder) adds its jars on both
+  sides (other mods, such as Legendary Survival Overhaul and Legendary Tabs);
+  CURIOSTEST_CLICK_ITEM is the curio clicked (an item of the ring slot, default curiostest:ring).
 - Hidden game window, no console window, master volume 0. Results: <output>/results-<mode>.txt,
   screenshots, client and server logs.
 """
@@ -124,7 +129,7 @@ os.makedirs(natives, exist_ok=True)
 os.makedirs(OUT, exist_ok=True)
 
 
-def install_mods(game_dir, extra=False):
+def install_mods(game_dir, extra=False, clicks=False):
     mods = os.path.join(game_dir, "mods")
     shutil.rmtree(mods, ignore_errors=True)
     os.makedirs(mods)
@@ -134,6 +139,8 @@ def install_mods(game_dir, extra=False):
         if not folder:
             sys.exit("extra mode needs CURIOSTEST_EXTRA_MODS (folder with the JEI and Legendary Tabs jars)")
         jars += sorted(glob.glob(os.path.join(folder, "*.jar")))
+    if clicks and os.environ.get("CURIOSTEST_CLICK_MODS"):
+        jars += sorted(glob.glob(os.path.join(os.environ["CURIOSTEST_CLICK_MODS"], "*.jar")))
     for jar in jars:
         shutil.copy2(jar, mods)
 
@@ -176,11 +183,12 @@ def write_packs(folder):
 
 
 def run_client(mode):
-    install_mods(WORK, mode == "extra")
+    install_mods(WORK, mode == "extra", mode.startswith("clicks"))
     if mode == "extra":
         os.makedirs(os.path.join(WORK, "defaultconfigs"), exist_ok=True)
         with open(os.path.join(WORK, "defaultconfigs", "curios-server.toml"), "w", encoding="utf-8") as f:
             f.write("[menu]\nmaxSlotsPerPage = 8\n")
+    if mode in ("extra", "clicks"):
         write_packs(os.path.join(OUT, "packs"))
     jvm = [
         "-Xmx2G", "-XX:ActiveProcessorCount=2",
@@ -199,6 +207,7 @@ def run_client(mode):
         "-Dcuriostest.server=localhost:" + str(PORT),
         "-Dcuriostest.out=" + OUT,
         "-Dcuriostest.packs=" + os.path.join(OUT, "packs"),
+        "-Dcuriostest.clickitem=" + os.environ.get("CURIOSTEST_CLICK_ITEM", "curiostest:ring"),
         "-cp", os.pathsep.join(libraries + [os.path.join(META, "versions", VERSION, VERSION + ".jar")]),
     ]
     game = [
@@ -222,10 +231,17 @@ def run_client(mode):
         shutil.copy2(latest, os.path.join(OUT, "client-" + mode + ".log"))
 
 
-def run_server_and_client():
+def run_server_and_client(client_mode="server"):
+    clicks = client_mode == "clicks-server"
     server_dir = os.path.join(WORK, "server")
     os.makedirs(os.path.join(server_dir, "defaultconfigs"), exist_ok=True)
-    install_mods(server_dir)
+    install_mods(server_dir, clicks=clicks)
+    if clicks:
+        # Cosmetic ring slots: the data pack of the world, enabled when the server finds it.
+        write_packs(os.path.join(OUT, "packs"))
+        target = os.path.join(server_dir, "world", "datapacks", "curiostest_extra")
+        shutil.rmtree(target, ignore_errors=True)
+        shutil.copytree(os.path.join(OUT, "packs", "curiostest_extra"), target)
     with open(os.path.join(server_dir, "eula.txt"), "w", encoding="utf-8") as f:
         f.write("eula=true\n")
     with open(os.path.join(server_dir, "server.properties"), "w", encoding="utf-8") as f:
@@ -241,7 +257,7 @@ def run_server_and_client():
     # Server config template, copied into the world on its first start: checks the server file and
     # its sync to the client (the client default is 48).
     with open(os.path.join(server_dir, "defaultconfigs", "curios-server.toml"), "w", encoding="utf-8") as f:
-        f.write("[menu]\nmaxSlotsPerPage = 20\n")
+        f.write("[menu]\nmaxSlotsPerPage = %d\n" % (48 if clicks else 20))
     cp = [p for p in libraries if "lwjgl" not in p] + [SERVER_JAR]
     jvm = ["-Xmx1G", "-XX:ActiveProcessorCount=2", "--sun-misc-unsafe-memory-access=allow",
            "--enable-native-access=ALL-UNNAMED", "-cp", os.pathsep.join(cp)]
@@ -269,7 +285,7 @@ def run_server_and_client():
         return
     print("server ready after", int(time.time() - start), "s")
     try:
-        run_client("server")
+        run_client(client_mode)
     finally:
         try:
             proc.stdin.write("stop\n")
@@ -287,3 +303,7 @@ if MODE in ("server", "all"):
     run_server_and_client()
 if MODE == "extra":
     run_client("extra")
+if MODE == "clicks":
+    run_client("clicks")
+if MODE == "clicks-server":
+    run_server_and_client("clicks-server")

@@ -4,7 +4,10 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "HiddenWindow",
-    "KeyboardInvoker"
+    "KeyboardInvoker",
+    "ContainerInputLog",
+    "MouseHandlerInvoker",
+    "WindowInvoker"
   ],
   "injectors": {
     "defaultRequire": 1
