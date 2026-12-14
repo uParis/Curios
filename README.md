@@ -100,8 +100,8 @@ obfuscated, so no remapping is involved):
 
 ```
 dependencies {
-    compileOnly files("libs/curios-16.0.0+26.2-fabric.1-api.jar")
-    runtimeOnly files("libs/curios-16.0.0+26.2-fabric.1.jar")
+    compileOnly files("libs/curios-16.0.0+26.2-fabric.2-api.jar")
+    runtimeOnly files("libs/curios-16.0.0+26.2-fabric.2.jar")
 }
 ```
 
